@@ -9,3 +9,9 @@ Configure MESSAGING_SERVICE_SECRET (one random private value of at least 32 char
 The main app checks existing Super Admin authorization on each read/action. It uses service business IDs directly rather than guessing mappings to main app dealer IDs. Provider health/template synchronization remain pending setup when unavailable.
 
 Verify: node scripts/test-integration-api.cjs; node scripts/test-whatsapp-dashboard.cjs; node scripts/test-admin-services.cjs; node scripts/test-all-flows.cjs; npx tsc --noEmit; npm run lint; npm run build.
+
+## Vendor sign-in codes
+
+`POST /api/integration/v1/businesses/<businessId>/sign-in-code` with `{ "phone": "+91XXXXXXXXXX", "code": "123456" }` and the usual business-scoped credential delivers a one-time code on WhatsApp from that business's connected number, using its approved Authentication template. Tany's main app makes the code, limits requests and checks the answer; this service only delivers it, so the WhatsApp token stays in Secret Manager. Answers: 200 sent; 409 with `BUSINESS_INACTIVE`, `NOT_CONNECTED` or `NO_AUTH_TEMPLATE`; 502 `SEND_FAILED` when Meta refuses (the reason is in the service log). Every send shows in the business's Message Status.
+
+Deploy this service before a Tany release that uses it. Test: `npm run test:integration-sign-in-code`.
