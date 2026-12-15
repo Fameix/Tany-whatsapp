@@ -6,7 +6,7 @@ import { IntegrationError } from "@/lib/integration/http";
 type Deps = { sender?: typeof whatsappOtpSender; deliver?: typeof deliverWhatsAppOtp };
 
 /** Delivers a code the main app made and will check itself, from this business's own number with its approved
- * Authentication template. The caller limits how often a number can ask. The code is never stored or logged. */
+ * Authentication template, or from the shared sender when it has none (lib/auth/whatsapp-otp). The caller limits how often a number can ask. The code is never stored or logged. */
 export async function sendSignInCode(businessId: string, input: unknown, deps: Deps = {}) {
   const value = objectInput(input, ["phone", "code"]);
   const phone = stringInput(value.phone, "phone", 16);

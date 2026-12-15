@@ -1,5 +1,6 @@
 /** Pure parts of WhatsApp OTP sign-in, safe to test without a database or Meta. */
-export type WhatsAppOtpSender = { businessId: string; phoneNumberId: string; template: { name: string; language: string } };
+/** `businessId` owns the sending number; `shared` marks the shared sender used for another business. */
+export type WhatsAppOtpSender = { businessId: string; phoneNumberId: string; template: { name: string; language: string }; shared?: true };
 
 export const whatsappOtpTtlMs = 5 * 60_000;
 export const whatsappOtpResendCooldownMs = 60_000;
@@ -26,8 +27,8 @@ export function authenticationTemplatePayload(phone: string, code: string, templ
 
 export type WhatsAppOtpUnavailable = "BUSINESS_INACTIVE" | "NOT_CONNECTED" | "NO_AUTH_TEMPLATE";
 
-/** Who may send a business's sign-in codes: only that business's own connected number, with one of
- * its approved Authentication templates. Never a central number or another business's account. */
+/** A business's own sender for sign-in codes: its connected number with one of its approved
+ * Authentication templates. (See withSharedSender for businesses without one.) */
 export function chooseWhatsAppOtpSender(
   businessId: string,
   business: { active: boolean; whatsappPhoneNumberId: string } | null,
@@ -39,6 +40,24 @@ export function chooseWhatsAppOtpSender(
   if (!phoneNumberId || account?.businessId !== businessId || account.status !== "connected" || account.phoneNumberId !== phoneNumberId) return "NOT_CONNECTED";
   const template = templates.find(candidate => candidate.status === "approved" && candidate.storedCategory === "authentication");
   return template ? { businessId, phoneNumberId, template: { name: template.name, language: template.language } } : "NO_AUTH_TEMPLATE";
+}
+
+/** WHATSAPP_OTP_SHARED_SENDER_BUSINESS: the business (e.g. test-retail) whose number and approved
+ * Authentication template send codes for active businesses that have no sender of their own. */
+export function sharedSenderBusinessId(env: Record<string, string | undefined> = process.env) {
+  const id = env.WHATSAPP_OTP_SHARED_SENDER_BUSINESS?.trim() ?? "";
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 80 ? id : null;
+}
+
+/** A business's own sender always wins. An active business without one (not connected, or no approved
+ * Authentication template) uses the shared sender when it is ready. An inactive business gets nothing. */
+export function withSharedSender(
+  businessId: string,
+  own: WhatsAppOtpSender | WhatsAppOtpUnavailable,
+  shared: WhatsAppOtpSender | WhatsAppOtpUnavailable | null,
+): WhatsAppOtpSender | WhatsAppOtpUnavailable {
+  if (typeof own !== "string" || own === "BUSINESS_INACTIVE" || !shared || typeof shared === "string" || shared.businessId === businessId) return own;
+  return { ...shared, shared: true };
 }
 
 /** Seconds a caller must wait before another code for the same business and phone, or 0. */

@@ -56,6 +56,25 @@ async function main() {
   Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Cloudflare-Workers" }, configurable: true });
   try { assert.equal(service.whatsappOtpToAnyNumber({ WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "development" }), false, "never on a Worker"); }
   finally { if (navigator) Object.defineProperty(globalThis, "navigator", navigator); else delete globalThis.navigator; }
+  // Shared sender: a business without its own number uses WHATSAPP_OTP_SHARED_SENDER_BUSINESS.
+  const model = await import("../lib/auth/whatsapp-otp-model.ts");
+  const retail = { businessId: "test-retail", phoneNumberId: "pn-retail", template: { name: "tany_login_code", language: "en" } };
+  const eatsOwn = { businessId: "test-eats", phoneNumberId: "pn-eats", template: { name: "eats_code", language: "en" } };
+  assert.equal(model.sharedSenderBusinessId({ WHATSAPP_OTP_SHARED_SENDER_BUSINESS: " test-retail " }), "test-retail");
+  for (const bad of [undefined, "", "Test Retail", "../x"]) assert.equal(model.sharedSenderBusinessId({ WHATSAPP_OTP_SHARED_SENDER_BUSINESS: bad }), null);
+  assert.deepEqual(model.withSharedSender("test-eats", eatsOwn, retail), eatsOwn, "a business's own number always wins");
+  for (const reason of ["NOT_CONNECTED", "NO_AUTH_TEMPLATE"]) assert.deepEqual(model.withSharedSender("test-eats", reason, retail), { ...retail, shared: true }, `${reason} uses the shared sender`);
+  assert.equal(model.withSharedSender("test-eats", "BUSINESS_INACTIVE", retail), "BUSINESS_INACTIVE", "an inactive business gets nothing");
+  assert.equal(model.withSharedSender("test-eats", "NOT_CONNECTED", null), "NOT_CONNECTED", "no shared sender configured");
+  assert.equal(model.withSharedSender("test-eats", "NOT_CONNECTED", "NO_AUTH_TEMPLATE"), "NOT_CONNECTED", "the shared sender must itself be ready");
+  assert.equal(model.withSharedSender("test-retail", "NOT_CONNECTED", retail), "NOT_CONNECTED", "never marks a business's own account as shared");
+  sent.length = 0;
+  const viaShared = member => ({ ...deps(member), sender: async () => ({ ...retail, shared: true }) });
+  await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: undefined }, () => service.requestBusinessLoginOtp("test-eats", "+919000000005", "203.0.113.9", viaShared(true)));
+  assert.deepEqual(sent, ["+919000000005"], "a member of Test Eats gets the code from the shared sender");
+  await withEnv(secretEnv, () => assert.rejects(service.requestBusinessLoginOtp("test-eats", "+919000000006", "203.0.113.9", { ...deps(true), sender: async () => retail }), error => error.code === "WHATSAPP_UNAVAILABLE", "another business's number is refused unless it is the shared sender"));
+  console.log("PASS businesses without their own WhatsApp number use the shared sender (own number always wins; inactive businesses and unready shared senders send nothing)");
+
   const verifySource = fs.readFileSync("lib/admin/phone-login-service.ts", "utf8");
   assert.match(verifySource, /if \(!user\.rowCount \|\| !purchasedWorkspaceProducts[\s\S]{0,240}ACCOUNT_UNAVAILABLE/, "verifying still requires membership");
   console.log("PASS WhatsApp OTP goes to members only by default; WHATSAPP_OTP_ANY_NUMBER=true sends to any number on localhost only (never in production or on a Worker); sign-in still requires membership");

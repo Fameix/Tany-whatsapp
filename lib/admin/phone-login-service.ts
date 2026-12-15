@@ -174,7 +174,8 @@ export async function revokePhoneLoginSession(token: string, pool = defaultPool(
 }
 
 /* WhatsApp OTP sign-in for one business. The code is sent from that business's own connected
- * WhatsApp number with its approved Authentication template (lib/auth/whatsapp-otp). A phone is a
+ * WhatsApp number with its approved Authentication template, or, when it has none, from the shared
+ * sender (WHATSAPP_OTP_SHARED_SENDER_BUSINESS; lib/auth/whatsapp-otp). A phone is a
  * separate login in each business: challenges, limits and sessions are keyed by business + phone,
  * and the session is locked to that business. Only the code's HMAC is stored. */
 
@@ -198,7 +199,8 @@ export async function requestBusinessLoginOtp(businessId: string, phone: string,
     if (error instanceof WhatsAppOtpUnavailableError) throw new PhoneLoginError("WHATSAPP_UNAVAILABLE", 503);
     throw error;
   });
-  if (sender.businessId !== businessId) throw new PhoneLoginError("WHATSAPP_UNAVAILABLE", 503);
+  // Another business's number only as the configured shared sender (lib/auth/whatsapp-otp-model withSharedSender).
+  if (sender.businessId !== businessId && !sender.shared) throw new PhoneLoginError("WHATSAPP_UNAVAILABLE", 503);
   const clientHash = createHmac("sha256", secret()).update((clientAddress || "unknown").slice(0, 128)).digest("hex");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const client = await (deps.pool ?? defaultPool()).connect();

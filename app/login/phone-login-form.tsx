@@ -15,7 +15,7 @@ async function postAuth(path: string, body: Record<string, string | undefined>, 
   return result;
 }
 
-/** `business` set: a WhatsApp code from that business's own number, for that business only. */
+/** `business` set: a WhatsApp code for that business only (its own number, or the shared sender). */
 export function PhoneLoginForm({ business = null }: { business?: { id: string; name: string } | null }) {
   const router = useRouter();
   const [phone, setPhone] = useState("");
@@ -39,7 +39,7 @@ export function PhoneLoginForm({ business = null }: { business?: { id: string; n
     });
     setCodeSent(true);
     setWait(resendSeconds);
-    setNotice(business ? `Code sent on WhatsApp from ${business.name}. It expires in five minutes.` : "Code sent. It expires in five minutes.");
+    setNotice(business ? `Code sent on WhatsApp for ${business.name}. It expires in five minutes.` : "Code sent. It expires in five minutes.");
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {

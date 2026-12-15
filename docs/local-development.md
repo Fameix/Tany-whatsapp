@@ -58,6 +58,11 @@ HTTPS is required: Meta's Facebook SDK (Connect WhatsApp) does not work on `http
 the code arrives on WhatsApp. Verifying it signs you in only if the number is a member; otherwise you see
 "This phone number does not have dashboard access." The switch works only on `next dev`, never on the live Worker.
 
+**All three products:** Test Retail sends from its own number. Test Eats and Test Motos have no WhatsApp number
+of their own, so with `WHATSAPP_OTP_SHARED_SENDER_BUSINESS=test-retail` their codes are sent from Test Retail's
+number (Tany WB) with its approved `tany_login_code` template. A business that connects its own number uses
+that instead. Inactive businesses never send codes.
+
 **To sign in too**, make the number a member:
 
 1. Add your number as a member of a business that has WhatsApp connected (Test Retail does):

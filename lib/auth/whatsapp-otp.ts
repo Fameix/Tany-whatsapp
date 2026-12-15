@@ -3,7 +3,7 @@ import { databaseMode, runtimeRepositoryFor } from "@/lib/data/repository";
 import { PostgresMessagingRepository } from "@/lib/data/postgres-messaging-repository";
 import { sendingAccessToken } from "@/lib/whatsapp/runtime-account";
 import { listBusinessTemplates } from "@/lib/templates/repository";
-import { authenticationTemplatePayload, chooseWhatsAppOtpSender, type WhatsAppOtpSender, type WhatsAppOtpUnavailable } from "./whatsapp-otp-model";
+import { authenticationTemplatePayload, chooseWhatsAppOtpSender, sharedSenderBusinessId, withSharedSender, type WhatsAppOtpSender, type WhatsAppOtpUnavailable } from "./whatsapp-otp-model";
 
 export { authenticationTemplatePayload, type WhatsAppOtpSender } from "./whatsapp-otp-model";
 
@@ -11,14 +11,20 @@ export class WhatsAppOtpUnavailableError extends Error {
   constructor(public reason: WhatsAppOtpUnavailable) { super(reason); }
 }
 
-/** The business's own sender for sign-in codes: its connected WhatsApp number and an approved
- * Authentication template. There is no central Tany number and no fallback to another business. */
-export async function whatsappOtpSender(businessId: string): Promise<WhatsAppOtpSender> {
+async function ownSender(businessId: string) {
   const repository = await runtimeRepositoryFor();
   const [business, account, templates] = await Promise.all([
     repository.getBusiness(businessId), repository.getWhatsAppAccount(businessId), listBusinessTemplates(businessId).catch(() => []),
   ]);
-  const sender = chooseWhatsAppOtpSender(businessId, business, account, templates);
+  return chooseWhatsAppOtpSender(businessId, business, account, templates);
+}
+
+/** The sender for a business's sign-in codes: its own connected number and approved Authentication
+ * template; otherwise, for an active business, the shared sender (WHATSAPP_OTP_SHARED_SENDER_BUSINESS). */
+export async function whatsappOtpSender(businessId: string): Promise<WhatsAppOtpSender> {
+  const own = await ownSender(businessId);
+  const sharedId = typeof own === "string" && own !== "BUSINESS_INACTIVE" ? sharedSenderBusinessId() : null;
+  const sender = withSharedSender(businessId, own, sharedId && sharedId !== businessId ? await ownSender(sharedId) : null);
   if (typeof sender === "string") throw new WhatsAppOtpUnavailableError(sender);
   return sender;
 }

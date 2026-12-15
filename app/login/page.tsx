@@ -5,7 +5,7 @@ import { PhoneLoginForm } from "./phone-login-form";
 
 type Props = { searchParams: Promise<{ business?: string | string[] }> };
 
-/** /login?business=<id> signs in to that one business with a WhatsApp code from its own number;
+/** /login?business=<id> signs in to that one business with a WhatsApp code (its own number, or the shared sender);
  * plain /login keeps the original SMS sign-in. */
 async function Login({ searchParams }: Props) {
   await connection();
@@ -25,7 +25,7 @@ async function Login({ searchParams }: Props) {
   return <>
     <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">{business ? `Sign in to ${business.name}` : "Sign in with your phone"}</h1>
     <p className="mt-2 text-sm leading-6 text-slate-600">{business
-      ? `We’ll send a one-time code on WhatsApp from ${business.name}’s WhatsApp number.`
+      ? `We’ll send a one-time code on WhatsApp to sign you in to ${business.name}.`
       : businessId ? "This sign-in link isn’t available. Check the link, or sign in with your phone below." : "We’ll send a one-time code to the phone number linked to your workspace."}</p>
     <PhoneLoginForm business={business} />
   </>;

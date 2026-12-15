@@ -65,13 +65,27 @@ async function main() {
     if (!db) fail("skipped: no database");
     else {
       const q = async (sql, values) => (await db.query(sql, values)).rows;
-      const [b] = await q("select b.id,b.name,b.status,b.whatsapp_phone_number_id as number,a.status as account_status,a.phone_number_id as account_number,a.token_secret_name from messaging_businesses b left join whatsapp_accounts a on a.messaging_business_id=b.id where b.legacy_business_id=$1", [businessId]);
-      if (!b) fail("business not found", "Create it in Super Admin → Businesses → New business.");
+      const load = async id => {
+        const [row] = await q("select b.id,b.name,b.status,b.whatsapp_phone_number_id as number,a.status as account_status,a.phone_number_id as account_number,a.token_secret_name from messaging_businesses b left join whatsapp_accounts a on a.messaging_business_id=b.id where b.legacy_business_id=$1", [id]);
+        if (!row) return null;
+        const templates = await q("select name from whatsapp_templates where messaging_business_id=$1 and status='approved' and lower(coalesce(category,definition->>'category',''))='authentication'", [row.id]);
+        return { ...row, templates: templates.map(t => t.name), connected: row.account_status === "connected" && !!row.number && row.account_number === row.number };
+      };
+      const own = await load(businessId);
+      if (!own) fail("business not found", "Create it in Super Admin → Businesses → New business.");
       else {
-        b.status === "active" ? ok(`${b.name} is active`) : fail(`business status is ${b.status}`);
-        b.account_status === "connected" && b.number && b.account_number === b.number ? ok(`WhatsApp number connected (${b.number})`) : fail(`WhatsApp is not connected (account: ${b.account_status ?? "none"})`, `Connect it: npm run dev:https, then https://localhost:3000/business/${businessId}/whatsapp/setup`);
-        const templates = await q("select name from whatsapp_templates where messaging_business_id=$1 and status='approved' and lower(coalesce(category,definition->>'category',''))='authentication'", [b.id]);
-        templates.length ? ok(`approved Authentication template: ${templates.map(t => t.name).join(", ")}`) : fail("no approved Authentication (sign-in code) template", "Submit one from the business's Templates page and wait for Meta approval.");
+        own.status === "active" ? ok(`${own.name} is active`) : fail(`business status is ${own.status}`, "Super Admin → Businesses → Activate business.");
+        const sharedId = (env.WHATSAPP_OTP_SHARED_SENDER_BUSINESS ?? "").trim();
+        const shared = !(own.connected && own.templates.length) && own.status === "active" && sharedId && sharedId !== businessId ? await load(sharedId) : null;
+        let b = own;
+        if (shared && shared.status === "active" && shared.connected && shared.templates.length) {
+          ok(`no WhatsApp number of its own: codes are sent by the shared sender ${sharedId} (${shared.number}, template ${shared.templates.join(", ")})`);
+          b = shared;
+        } else {
+          own.connected ? ok(`WhatsApp number connected (${own.number})`) : fail(`WhatsApp is not connected (account: ${own.account_status ?? "none"})`, `Connect it at https://localhost:3000/business/${businessId}/whatsapp/setup, or set WHATSAPP_OTP_SHARED_SENDER_BUSINESS to a ready business (e.g. test-retail).`);
+          own.templates.length ? ok(`approved Authentication template: ${own.templates.join(", ")}`) : fail("no approved Authentication (sign-in code) template", "Submit one from the business's Templates page and wait for Meta approval.");
+          if (sharedId && shared) fail(`the shared sender ${sharedId} is not ready either`, `npm run setup:check -- --business ${sharedId}`);
+        }
         if (google && b.token_secret_name) {
           try {
             const project = env.WHATSAPP_TOKEN_SECRET_PROJECT || "tany-whatsapp";
@@ -84,7 +98,7 @@ async function main() {
           } catch (error) { fail(`cannot read the WhatsApp token (HTTP ${error.response?.status ?? error.name})`, "Ask Tany to grant your Google account 'Secret Manager Secret Accessor' on project tany-whatsapp."); }
         }
         if (phone) {
-          const [member] = await q("select 1 from messaging_auth_users u join messaging_auth_user_businesses ub on ub.user_id=u.id where u.phone=$1 and u.status='active' and ub.messaging_business_id=$2", [phone, b.id]);
+          const [member] = await q("select 1 from messaging_auth_users u join messaging_auth_user_businesses ub on ub.user_id=u.id where u.phone=$1 and u.status='active' and ub.messaging_business_id=$2", [phone, own.id]);
           const anyNumber = env.WHATSAPP_OTP_ANY_NUMBER === "true";
           if (member) ok(`${mask(phone)} is a member: the OTP will be sent and it can sign in`);
           else if (anyNumber) warn(`${mask(phone)} is not a member: the OTP will be sent (WHATSAPP_OTP_ANY_NUMBER=true), but signing in needs membership`, `npm run db:postgres:provision-phone-login -- ${phone} ${businessId} "Your Name"`);
