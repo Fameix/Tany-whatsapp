@@ -36,11 +36,16 @@ export class PhoneLoginError extends Error {
   }
 }
 
+/** Whether the original SMS sign-in (plain /login, no business) can deliver codes here: Twilio is configured. */
+export function smsSignInAvailable() {
+  return /^AC[a-fA-F0-9]{32}$/.test(process.env.TWILIO_ACCOUNT_SID ?? "") && (process.env.TWILIO_AUTH_TOKEN ?? "").length >= 16 && phonePattern.test(process.env.TWILIO_PHONE_NUMBER ?? "");
+}
+
 async function deliverOtp(phone: string, code: string) {
   const sid = process.env.TWILIO_ACCOUNT_SID ?? "";
   const auth = process.env.TWILIO_AUTH_TOKEN ?? "";
   const from = process.env.TWILIO_PHONE_NUMBER ?? "";
-  if (!/^AC[a-fA-F0-9]{32}$/.test(sid) || auth.length < 16 || !/^\+[1-9]\d{7,14}$/.test(from)) throw new PhoneLoginError("DELIVERY_UNAVAILABLE", 503);
+  if (!smsSignInAvailable()) throw new PhoneLoginError("DELIVERY_UNAVAILABLE", 503);
   const body = new URLSearchParams({ To: phone, From: from, Body: `Your Tany Messaging verification code is ${code}. It expires in 5 minutes.` });
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
     method: "POST",
@@ -53,6 +58,8 @@ async function deliverOtp(phone: string, code: string) {
 
 export async function requestPhoneLoginOtp(phone: string, clientAddress: string) {
   if (!phonePattern.test(phone)) throw new PhoneLoginError("INVALID_PHONE", 400);
+  // Without Twilio no code can be sent: answer before creating (and burning) a challenge.
+  if (!smsSignInAvailable()) throw new PhoneLoginError("DELIVERY_UNAVAILABLE", 503);
   const clientHash = createHmac("sha256", secret()).update((clientAddress || "unknown").slice(0, 128)).digest("hex");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const pool = postgresTransactionPool();

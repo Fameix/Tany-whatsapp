@@ -30,7 +30,7 @@ async function BusinessWhatsAppSetup({ params }: { params: Promise<{ businessId:
   const dashboardHref = product && (await isSuperAdmin()) ? `${productWorkspaceRoot(product)}/whatsapp` : `${await workspaceRoot(businessId)}/whatsapp`;
   const local = await localStagingWorkspace();
   if (local) {
-    if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+    if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   } else {
     const store = await cookies();
     const access = await resolveWhatsAppSetupAccess(
@@ -40,7 +40,7 @@ async function BusinessWhatsAppSetup({ params }: { params: Promise<{ businessId:
       businessId,
     );
     if (!access.ok && access.reason === "admin-requires-handoff") redirect(dashboardHref);
-    if (!access.ok) return <DashboardAccessRequired />;
+    if (!access.ok) return <DashboardAccessRequired businessId={businessId} />;
   }
   await loadBusiness(businessId);
   const clientConnection = await getClientWhatsAppConnection(businessId);

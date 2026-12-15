@@ -62,6 +62,14 @@ async function main() {
     headers: token ? { cookie: `tany-dashboard-dev=${token}` } : {},
   });
   process.env.NODE_ENV = "development";
+  // Default localhost signs in like live: no automatic session for the admin directory or test tenants.
+  delete process.env.TANY_LOCAL_AUTO_SIGN_IN;
+  for (const path of ["/admin", "/business/test-retail"]) {
+    const response = await proxy(local(path));
+    assert.equal(cookieValue(response, "tany-dashboard-dev"), null, `${path}: no automatic sign-in unless TANY_LOCAL_AUTO_SIGN_IN=true`);
+    assert.equal(response.headers.get("x-middleware-request-cookie"), null);
+  }
+  process.env.TANY_LOCAL_AUTO_SIGN_IN = "true";
   for (const tenant of ["test-retail", "test-eats", "test-motos"]) {
     const response = await proxy(local(`/business/${tenant}`));
     const token = cookieValue(response, "tany-dashboard-dev");
@@ -86,7 +94,8 @@ async function main() {
   assert.equal((await productTestEntryResponse(new NextRequest("https://production.example/retail"), "retail")).status, 404);
   process.env.MESSAGING_POSTGRES_TARGET = "production";
   assert.equal((await productTestEntryResponse(request("/retail"), "retail")).status, 404);
-  console.log("PASS first-request bootstrap is limited to eligible loopback staging requests and preserves existing sessions");
+  delete process.env.TANY_LOCAL_AUTO_SIGN_IN;
+  console.log("PASS localhost has no automatic sign-in by default; with TANY_LOCAL_AUTO_SIGN_IN=true the first-request bootstrap is limited to eligible loopback staging requests and preserves existing sessions");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -33,7 +33,7 @@ async function Section({ params, searchParams }: SectionProps) {
   const { businessId, section } = await params;
   const conversation = (await searchParams).conversation;
   if (operationSections.some((value) => value === section)) {
-    if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+    if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
     await loadBusiness(businessId);
     return (<>
       <OperationsPage
@@ -45,7 +45,7 @@ async function Section({ params, searchParams }: SectionProps) {
       {section === "settings" && (await isWorkspaceAlias()) && workspaceProductFor(businessId) && <ProductAdminLinks product={workspaceProductFor(businessId)!} />}
     </>);
   }
-  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   const context = await workspaceProductContext(businessId);
   const { product } = context;
   const business = { ...context.business, name: await workspaceDisplayName(context.business) };

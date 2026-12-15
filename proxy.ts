@@ -29,7 +29,9 @@ export async function proxy(request: NextRequest) {
   const entry = setupBusiness && !localStaging ? await productTestEntryRedirect(request) : null;
   if (entry) return entry;
   let credential: string | undefined;
-  if (localStaging) {
+  // Localhost signs in like live (WhatsApp OTP at /login?business=<id>; Super Admin via `npm run dev:admin-session`).
+  // The old automatic test sign-in is opt-in only: TANY_LOCAL_AUTO_SIGN_IN=true.
+  if (localStaging && process.env.TANY_LOCAL_AUTO_SIGN_IN === "true") {
     const secret = process.env.MESSAGING_SERVICE_SECRET ?? "";
     const token = request.cookies.get("tany-dashboard-dev")?.value ?? "";
     const valid = !!token && !token.startsWith("otp_") && (await resolveDashboardSession(secret, token)) !== null;

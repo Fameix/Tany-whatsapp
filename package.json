@@ -38,6 +38,7 @@
     "test:business-whatsapp-setup-route": "node scripts/test-business-whatsapp-setup-route.cjs",
     "dev:https": "node scripts/start-dev.cjs --https",
     "dev:https:trust": "node scripts/start-dev.cjs --https --trust",
+    "setup:check": "node scripts/check-local-setup.cjs",
     "test:whatsapp-disconnect-action": "node scripts/test-whatsapp-disconnect-action.cjs",
     "test:cloudflare-build-config": "node --import tsx scripts/test-cloudflare-build-config.cjs",
     "test:template-library": "node --import tsx --conditions=react-server scripts/test-template-library.cjs",
@@ -48,6 +49,9 @@
     "test:activation-without-whatsapp": "node --import tsx --conditions=react-server scripts/test-activation-without-whatsapp.cjs",
     "test:whatsapp-otp-login": "node --import tsx --conditions=react-server scripts/test-whatsapp-otp-login.cjs",
     "test:whatsapp-otp-login:real-tables": "node -e \"process.env.OTP_TEST_REAL_TABLES='1';require('child_process').execFileSync(process.execPath,['--import','tsx','--conditions=react-server','scripts/test-whatsapp-otp-login.cjs'],{stdio:'inherit'})\"",
+    "test:auth-response": "node --import tsx scripts/test-auth-response.cjs",
+    "test:postgres-connection-lifecycle": "node --import tsx --conditions=react-server scripts/test-postgres-connection-lifecycle.cjs",
+    "test:login-entry-points": "node --import tsx --conditions=react-server scripts/test-login-entry-points.cjs",
     "test:super-admin-whatsapp-setup": "node --import tsx --conditions=react-server scripts/test-super-admin-whatsapp-setup.cjs",
     "test:otp-delivery-diagnostics": "node --import tsx scripts/test-otp-delivery-diagnostics.cjs"
   },

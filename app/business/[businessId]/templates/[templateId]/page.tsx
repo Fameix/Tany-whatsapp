@@ -17,7 +17,7 @@ type Props = { params: Promise<{ businessId: string; templateId: string }> };
 async function Editor({ params }: Props) {
   await connection();
   const { businessId, templateId } = await params;
-  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   await loadBusiness(businessId);
   const root = `${await workspaceRoot(businessId)}/templates`;
   const [stored, account] = await Promise.all([

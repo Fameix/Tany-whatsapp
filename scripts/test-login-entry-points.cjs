@@ -1,0 +1,57 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+// Sign-in entry points: business pages send people to that business's WhatsApp sign-in
+// (/login?business=<id>); plain /login keeps the SMS form only where Twilio is configured and otherwise
+// asks for the business link; the SMS API answers before touching the database when SMS can't send;
+// "/" is the /admin redirect (no Cashfree clone). No database or network is used.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const twilio = { TWILIO_ACCOUNT_SID: "AC" + "0".repeat(32), TWILIO_AUTH_TOKEN: "local-test-token-1234", TWILIO_PHONE_NUMBER: "+15005550006" };
+function withEnv(values, run) {
+  const saved = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
+  for (const [key, value] of Object.entries(values)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  const restore = () => { for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value; };
+  try { const result = run(); return result instanceof Promise ? result.finally(restore) : (restore(), result); } catch (error) { restore(); throw error; }
+}
+const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
+
+async function main() {
+  const service = await import("../lib/admin/phone-login-service.ts");
+  withEnv(twilio, () => assert.equal(service.smsSignInAvailable(), true));
+  const none = { TWILIO_ACCOUNT_SID: undefined, TWILIO_AUTH_TOKEN: undefined, TWILIO_PHONE_NUMBER: undefined };
+  withEnv(none, () => assert.equal(service.smsSignInAvailable(), false));
+  withEnv({ ...twilio, TWILIO_ACCOUNT_SID: "not-a-sid" }, () => assert.equal(service.smsSignInAvailable(), false));
+  withEnv({ ...twilio, TWILIO_AUTH_TOKEN: "short" }, () => assert.equal(service.smsSignInAvailable(), false));
+  withEnv({ ...twilio, TWILIO_PHONE_NUMBER: "5005550006" }, () => assert.equal(service.smsSignInAvailable(), false));
+  // An unreachable database proves the early answer never connects or creates a challenge.
+  await withEnv({ ...none, DATABASE_URL: "postgres://nobody:none@127.0.0.1:1/none" }, () =>
+    assert.rejects(service.requestPhoneLoginOtp("+919876543210", "203.0.113.9"), error => error instanceof service.PhoneLoginError && error.code === "DELIVERY_UNAVAILABLE" && error.status === 503));
+  await withEnv(none, () => assert.rejects(service.requestPhoneLoginOtp("abc", "203.0.113.9"), error => error.code === "INVALID_PHONE", "an invalid phone is still reported first"));
+  console.log("PASS SMS sign-in is available only with a complete Twilio configuration; without it the SMS API answers 503 before any database work");
+
+  const home = fs.readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /redirect\("\/admin"\)/);
+  assert.doesNotMatch(home, /cashfree|\/login/i, "no Cashfree clone or generic sign-in link on /");
+
+  const login = fs.readFileSync("app/login/page.tsx", "utf8");
+  assert.match(login, /if \(!business && !smsSignInAvailable\(\)\) return/, "plain /login without SMS shows the business-link guidance, not a form");
+  assert.match(login, /\/login\?business=your-business/);
+  assert.match(login, /<PhoneLoginForm business=\{business\} \/>/, "the WhatsApp (business) and configured-SMS sign-in forms are kept");
+
+  const prompts = walk("app/business").filter(file => /\.tsx$/.test(file)).flatMap(file => (fs.readFileSync(file, "utf8").match(/<DashboardAccessRequired[^>]*\/>/g) ?? []).map(tag => [file, tag]));
+  assert.ok(prompts.length >= 10, "business sign-in prompts found");
+  for (const [file, tag] of prompts) assert.match(tag, /businessId=\{businessId\}/, `${file}: the sign-in link goes to this business's WhatsApp sign-in`);
+  const prompt = fs.readFileSync("app/admin/components/dashboard-access-required.tsx", "utf8");
+  assert.match(prompt, /businessId \? `\/login\?business=\$\{encodeURIComponent\(businessId\)\}` : "\/login"/);
+
+  // Every other route into plain /login: dashboard sessions that can't name a business keep it.
+  const generic = walk("app").filter(file => /\.(tsx?|jsx?)$/.test(file)).flatMap(file => {
+    const source = fs.readFileSync(file, "utf8");
+    return [...source.matchAll(/["'`]\/login["'`]/g)].map(() => file.replace(/\\/g, "/"));
+  });
+  assert.deepEqual([...new Set(generic)].sort(), ["app/admin/components/dashboard-access-required.tsx", "app/dashboard/page.tsx", "app/dashboard/select-business/page.tsx"], "only places that cannot know the business use plain /login");
+  console.log(`PASS "/" redirects to /admin; ${prompts.length} business sign-in prompts link to /login?business=<id>; plain /login is used only where no business is known and asks for the business link when SMS isn't configured`);
+}
+
+main().then(() => process.exit(0)).catch(error => { console.error(error); process.exit(1); });

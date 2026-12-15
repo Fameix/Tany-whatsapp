@@ -22,7 +22,7 @@ type Props = { params: Promise<{ businessId: string }>; searchParams: Promise<Re
 async function Templates({ params, searchParams }: Props) {
   await connection();
   const { businessId } = await params;
-  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   const business = await loadBusiness(businessId);
   const view = (await searchParams).view === "starters" ? "starters" : "mine";
   const root = `${await workspaceRoot(businessId)}/templates`;

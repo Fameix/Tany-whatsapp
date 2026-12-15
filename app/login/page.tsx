@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { businessLoginName } from "@/lib/admin/phone-login-service";
+import { businessLoginName, smsSignInAvailable } from "@/lib/admin/phone-login-service";
 import { PhoneLoginForm } from "./phone-login-form";
 
 type Props = { searchParams: Promise<{ business?: string | string[] }> };
@@ -16,6 +16,12 @@ async function Login({ searchParams }: Props) {
     return null;
   }) : null;
   const business = businessId && businessName ? { id: businessId, name: businessName } : null;
+  // Plain /login is the SMS sign-in. Where SMS isn't configured, a form here could only fail, so point
+  // people to their business's own WhatsApp sign-in link (/login?business=<id>) instead.
+  if (!business && !smsSignInAvailable()) return <>
+    <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Sign in with your business link</h1>
+    <p className="mt-2 text-sm leading-6 text-slate-600">{businessId ? "This sign-in link isn’t available. Check the link with your business." : "Sign-in codes are sent on WhatsApp by your business."} Open the sign-in link your business shared with you; it looks like <span className="whitespace-nowrap font-mono text-slate-800">/login?business=your-business</span>.</p>
+  </>;
   return <>
     <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">{business ? `Sign in to ${business.name}` : "Sign in with your phone"}</h1>
     <p className="mt-2 text-sm leading-6 text-slate-600">{business

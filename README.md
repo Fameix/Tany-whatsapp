@@ -1,3 +1,15 @@
+# Tany Messaging
+
+**Run it locally like live (WhatsApp OTP sign-in and Connect WhatsApp): see [docs/local-development.md](docs/local-development.md).**
+
+```bash
+npm ci
+cp .env.example .env.local   # fill from the shared secret store
+gcloud auth application-default login
+npm run setup:check
+npm run dev:https            # https://localhost:3000
+```
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

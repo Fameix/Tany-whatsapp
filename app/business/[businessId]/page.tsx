@@ -15,7 +15,7 @@ async function Home({
 }) {
   await connection();
   const { businessId } = await params;
-  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   const { business, product } = await workspaceProductContext(businessId);
   return <BusinessHome home={await getBusinessHome({ id: business.id, name: await workspaceDisplayName(business), vertical: product ?? business.vertical }, await workspaceRoot(business.id))} />;
 }

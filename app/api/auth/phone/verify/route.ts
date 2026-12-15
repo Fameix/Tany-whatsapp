@@ -6,7 +6,8 @@ import { dashboardSessionCookieName, dashboardSessionCookieOptions } from "@/lib
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
   try {
-    const body = await request.json() as { phone?: unknown; code?: unknown; businessId?: unknown };
+    const body = await request.json().catch(() => null) as { phone?: unknown; code?: unknown; businessId?: unknown } | null;
+    if (!body || typeof body !== "object") return NextResponse.json({ message: "Invalid request." }, { status: 400, headers });
     if (typeof body.phone !== "string" || typeof body.code !== "string" || (body.businessId !== undefined && typeof body.businessId !== "string")) throw new PhoneLoginError("INVALID_OTP", 401);
     // WhatsApp OTP: a session for this one business (tenant-locked). SMS: the existing membership flow.
     const result = body.businessId
@@ -18,6 +19,7 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     const failure = error instanceof PhoneLoginError ? error : null;
+    if (!failure) console.error("[PHONE_LOGIN_VERIFY_FAILED]", { error: error instanceof Error ? `${error.name}: ${error.message.slice(0, 200)}` : "unknown" });
     const status = failure?.status ?? 503;
     const message = failure?.code === "RATE_LIMITED" ? "Too many attempts. Try again later." : failure?.code === "ACCOUNT_UNAVAILABLE" ? "This phone number does not have dashboard access." : failure?.code === "OTP_EXPIRED" ? "That code expired. Request a new one." : "The code is incorrect or could not be verified.";
     return NextResponse.json({ message }, { status, headers });

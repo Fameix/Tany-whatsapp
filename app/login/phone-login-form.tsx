@@ -2,8 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { authFailureMessage, readAuthResponse } from "@/lib/auth/auth-response";
 
 const resendSeconds = 60;
+
+/** POSTs to a sign-in API; a network failure or a non-JSON reply (an HTML error page) becomes a readable Error. */
+async function postAuth(path: string, body: Record<string, string | undefined>, fallback: string) {
+  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error(`${fallback} Check your connection and try again.`); });
+  const result = await readAuthResponse(response);
+  if (!response.ok || !result) throw Object.assign(new Error(authFailureMessage(response, result, fallback)), { retryAfter: result?.retryAfter });
+  return result;
+}
 
 /** `business` set: a WhatsApp code from that business's own number, for that business only. */
 export function PhoneLoginForm({ business = null }: { business?: { id: string; name: string } | null }) {
@@ -23,10 +33,10 @@ export function PhoneLoginForm({ business = null }: { business?: { id: string; n
   }, [wait]);
 
   async function sendCode() {
-    const response = await fetch("/api/auth/phone/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, ...scope }) });
-    const result = await response.json() as { message?: string; retryAfter?: number };
-    if (result.retryAfter) setWait(result.retryAfter);
-    if (!response.ok) throw new Error(result.message ?? "We could not send a code right now.");
+    await postAuth("/api/auth/phone/request", { phone, ...scope }, "We could not send a code right now.").catch((error: Error & { retryAfter?: number }) => {
+      if (error.retryAfter) setWait(error.retryAfter);
+      throw error;
+    });
     setCodeSent(true);
     setWait(resendSeconds);
     setNotice(business ? `Code sent on WhatsApp from ${business.name}. It expires in five minutes.` : "Code sent. It expires in five minutes.");
@@ -37,9 +47,7 @@ export function PhoneLoginForm({ business = null }: { business?: { id: string; n
     setBusy(true); setNotice("");
     try {
       if (!codeSent) { await sendCode(); return; }
-      const response = await fetch("/api/auth/phone/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, code, ...scope }) });
-      const result = await response.json() as { message?: string; location?: string };
-      if (!response.ok) throw new Error(result.message ?? "Sign in could not be completed.");
+      const result = await postAuth("/api/auth/phone/verify", { phone, code, ...scope }, "Sign in could not be completed.");
       router.replace(result.location ?? "/dashboard"); router.refresh();
     } catch (error) { setNotice(error instanceof Error ? error.message : "Sign in could not be completed."); }
     finally { setBusy(false); }

@@ -7,7 +7,7 @@ import { canViewBusiness } from "@/app/business/_components/business-access";
 async function Accounts({ params }: { params: Promise<{ businessId: string }> }) {
   await connection();
   const { businessId } = await params;
-  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   return <OperationsPage businessId={businessId} section="whatsapp-accounts" clientFacing />;
 }
 export default function Page(props: { params: Promise<{ businessId: string }> }) {

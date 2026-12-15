@@ -33,7 +33,7 @@ function Unavailable({ title, detail, action }: { title: string; detail: string;
 async function Profile({ params }: Props) {
   await connection();
   const { businessId } = await params;
-  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired />;
+  if (!(await canViewBusiness(businessId))) return <DashboardAccessRequired businessId={businessId} />;
   await loadBusiness(businessId);
   if (await localStagingWorkspace()) {
     const account = await getPostgresBusinessAccount(businessId);

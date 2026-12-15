@@ -14,7 +14,8 @@ export async function POST(request: NextRequest) {
   const headers: Record<string, string> = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
   try {
     if (Number(request.headers.get("content-length") ?? 0) > 2048) return NextResponse.json({ message: "Invalid request." }, { status: 413, headers });
-    const body = await request.json() as { phone?: unknown; businessId?: unknown };
+    const body = await request.json().catch(() => null) as { phone?: unknown; businessId?: unknown } | null;
+    if (!body || typeof body !== "object") return NextResponse.json({ message: "Invalid request." }, { status: 400, headers });
     if (typeof body.phone !== "string") throw new PhoneLoginError("INVALID_PHONE", 400);
     if (body.businessId !== undefined && typeof body.businessId !== "string") throw new PhoneLoginError("WHATSAPP_UNAVAILABLE", 503);
     const clientAddress = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "unknown";
@@ -23,6 +24,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, channel: body.businessId ? "whatsapp" : "sms" }, { headers });
   } catch (error) {
     const failure = error instanceof PhoneLoginError ? error : null;
+    // Unexpected failures (database, secrets, sender lookup) were silent; log the kind, never the phone or code.
+    if (!failure) console.error("[PHONE_LOGIN_REQUEST_FAILED]", { error: error instanceof Error ? `${error.name}: ${error.message.slice(0, 200)}` : "unknown" });
     if (failure?.retryAfterSeconds) headers["Retry-After"] = String(failure.retryAfterSeconds);
     return NextResponse.json({ message: (failure && messages[failure.code]) ?? "We could not send a code right now.", retryAfter: failure?.retryAfterSeconds || undefined },
       { status: failure?.status ?? 503, headers });
