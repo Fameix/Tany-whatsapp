@@ -53,6 +53,13 @@ HTTPS is required: Meta's Facebook SDK (Connect WhatsApp) does not work on `http
 
 ## 4. Get a WhatsApp OTP on your own number
 
+**Any number (default on localhost):** with `WHATSAPP_OTP_ANY_NUMBER=true` (as in `.env.example`), open
+`https://localhost:3000/login?business=test-retail`, enter any number and click **Send code on WhatsApp**:
+the code arrives on WhatsApp. Verifying it signs you in only if the number is a member; otherwise you see
+"This phone number does not have dashboard access." The switch works only on `next dev`, never on the live Worker.
+
+**To sign in too**, make the number a member:
+
 1. Add your number as a member of a business that has WhatsApp connected (Test Retail does):
    ```bash
    npm run db:postgres:provision-phone-login -- +91XXXXXXXXXX test-retail "Your Name"
@@ -60,8 +67,8 @@ HTTPS is required: Meta's Facebook SDK (Connect WhatsApp) does not work on `http
 2. Check that it's ready: `npm run setup:check -- --business test-retail --phone +91XXXXXXXXXX`
 3. Open `https://localhost:3000/login?business=test-retail`, enter your number and click **Send code on WhatsApp**.
 
-Limits: one code per minute and 5 per hour per number. A number that isn't a member gets the same
-"Code sent" answer, but nothing is sent.
+Limits: one code per minute and 5 per hour per number. With `WHATSAPP_OTP_ANY_NUMBER=false` (and always
+on live) a number that isn't a member gets the same "Code sent" answer, but nothing is sent.
 
 ## 5. Connect WhatsApp for a new vendor (business)
 

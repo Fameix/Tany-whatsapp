@@ -40,6 +40,7 @@ async function main() {
   console.log("\nLike live (no test shortcuts)");
   for (const [name, effect] of [["WHATSAPP_SETUP_ALLOW_MANUAL_TEST", "WhatsApp connect can be activated without Meta"], ["DEMO_AUTH_MODE", "/connect/whatsapp skips the real sign-in"], ["TANY_LOCAL_AUTO_SIGN_IN", "localhost signs you in automatically"]])
     env[name] === "true" ? warn(`${name}=true: ${effect}`, `Set ${name}=false (live uses false).`) : ok(`${name} is off`);
+  console.log(env.WHATSAPP_OTP_ANY_NUMBER === "true" ? "  i WHATSAPP_OTP_ANY_NUMBER=true: any number entered gets the WhatsApp code (localhost only); sign-in still needs membership" : "  i WHATSAPP_OTP_ANY_NUMBER is off: only members get the WhatsApp code");
 
   console.log("\nDatabase");
   const { Client } = require("pg");
@@ -84,7 +85,10 @@ async function main() {
         }
         if (phone) {
           const [member] = await q("select 1 from messaging_auth_users u join messaging_auth_user_businesses ub on ub.user_id=u.id where u.phone=$1 and u.status='active' and ub.messaging_business_id=$2", [phone, b.id]);
-          member ? ok(`${mask(phone)} is a member: the OTP will be sent to it`) : fail(`${mask(phone)} is not a member, so no OTP is sent`, `npm run db:postgres:provision-phone-login -- ${phone} ${businessId} "Your Name"`);
+          const anyNumber = env.WHATSAPP_OTP_ANY_NUMBER === "true";
+          if (member) ok(`${mask(phone)} is a member: the OTP will be sent and it can sign in`);
+          else if (anyNumber) warn(`${mask(phone)} is not a member: the OTP will be sent (WHATSAPP_OTP_ANY_NUMBER=true), but signing in needs membership`, `npm run db:postgres:provision-phone-login -- ${phone} ${businessId} "Your Name"`);
+          else fail(`${mask(phone)} is not a member, so no OTP is sent`, `Set WHATSAPP_OTP_ANY_NUMBER=true (localhost) or: npm run db:postgres:provision-phone-login -- ${phone} ${businessId} "Your Name"`);
         }
       }
     }

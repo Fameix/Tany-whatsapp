@@ -30,6 +30,36 @@ async function main() {
   await withEnv(none, () => assert.rejects(service.requestPhoneLoginOtp("abc", "203.0.113.9"), error => error.code === "INVALID_PHONE", "an invalid phone is still reported first"));
   console.log("PASS SMS sign-in is available only with a complete Twilio configuration; without it the SMS API answers 503 before any database work");
 
+  // WhatsApp OTP to any number: localhost-only switch; the default sends codes to members only.
+  const fakePool = member => ({ async connect() { return { release() {}, async query(sql) {
+    if (/from messaging_businesses/.test(sql)) return { rows: [{ id: "tenant-1" }], rowCount: 1 };
+    if (/select created_at/.test(sql)) return { rows: [], rowCount: 0 };
+    if (/count\(\*\)/.test(sql)) return { rows: [{ phone_count: 0, ip_count: 0 }], rowCount: 1 };
+    if (/from messaging_auth_users/.test(sql)) return { rows: member ? [{}] : [], rowCount: member ? 1 : 0 };
+    return { rows: [], rowCount: 0 };
+  } }; } });
+  const sent = [];
+  const deps = member => ({ pool: fakePool(member), sender: async id => ({ businessId: id, phoneNumberId: "pn", template: { name: "login_code", language: "en" } }), deliver: async (_s, phone) => { sent.push(phone); } });
+  const request = (member, phone) => service.requestBusinessLoginOtp("test-retail", phone, "203.0.113.9", deps(member));
+  const secretEnv = { TANY_PHONE_LOGIN_SECRET: "local-test-phone-login-secret-0123456789abcdef" };
+  await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: undefined, NODE_ENV: "development" }, async () => {
+    await request(false, "+919000000001"); await request(true, "+919000000002");
+  });
+  assert.deepEqual(sent, ["+919000000002"], "by default only members are sent a code");
+  sent.length = 0;
+  await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "development" }, () => request(false, "+919000000003"));
+  assert.deepEqual(sent, ["+919000000003"], "the localhost switch sends to any number");
+  sent.length = 0;
+  await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "production" }, () => request(false, "+919000000004"));
+  assert.deepEqual(sent, [], "never outside `next dev`");
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Cloudflare-Workers" }, configurable: true });
+  try { assert.equal(service.whatsappOtpToAnyNumber({ WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "development" }), false, "never on a Worker"); }
+  finally { if (navigator) Object.defineProperty(globalThis, "navigator", navigator); else delete globalThis.navigator; }
+  const verifySource = fs.readFileSync("lib/admin/phone-login-service.ts", "utf8");
+  assert.match(verifySource, /if \(!user\.rowCount \|\| !purchasedWorkspaceProducts[\s\S]{0,240}ACCOUNT_UNAVAILABLE/, "verifying still requires membership");
+  console.log("PASS WhatsApp OTP goes to members only by default; WHATSAPP_OTP_ANY_NUMBER=true sends to any number on localhost only (never in production or on a Worker); sign-in still requires membership");
+
   const home = fs.readFileSync("app/page.tsx", "utf8");
   assert.match(home, /redirect\("\/admin"\)/);
   assert.doesNotMatch(home, /cashfree|\/login/i, "no Cashfree clone or generic sign-in link on /");

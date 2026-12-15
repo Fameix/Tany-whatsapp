@@ -184,6 +184,11 @@ export type BusinessLoginDeps = {
   deliver?: (sender: WhatsAppOtpSender, phone: string, code: string) => Promise<void>;
 };
 const businessIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Localhost only (`next dev`, never a Worker): WHATSAPP_OTP_ANY_NUMBER=true sends the code to any number so
+ * delivery can be tested. Verifying it still requires membership, so a non-member never gets a session. */
+export function whatsappOtpToAnyNumber(env = process.env) {
+  return env.WHATSAPP_OTP_ANY_NUMBER === "true" && env.NODE_ENV === "development" && globalThis.navigator?.userAgent !== "Cloudflare-Workers";
+}
 const businessOtpHash = (id: string, tenant: string, code: string) => createHmac("sha256", secret()).update(`whatsapp:${id}:${tenant}:${code}`).digest("hex");
 
 export async function requestBusinessLoginOtp(businessId: string, phone: string, clientAddress: string, deps: BusinessLoginDeps = {}) {
@@ -222,7 +227,7 @@ export async function requestBusinessLoginOtp(businessId: string, phone: string,
     await client.query("rollback").catch(() => undefined);
     throw error;
   } finally { client.release(); }
-  if (!member) return;
+  if (!member && !whatsappOtpToAnyNumber()) return;
   try { await (deps.deliver ?? deliverWhatsAppOtp)(sender, phone, code); }
   catch {
     await poolQuery("update messaging_phone_login_challenges set consumed_at=coalesce(consumed_at,now()) where id=$1", [challengeId], deps.pool);
