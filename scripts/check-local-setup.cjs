@@ -21,7 +21,13 @@ const mask = value => `…${String(value).slice(-4)}`;
 
 async function main() {
   console.log("Tany Messaging local setup check (read-only)\n");
-  console.log("Environment");
+  console.log("Tools");
+  const pinned = fs.existsSync(path.join(root, ".node-version")) ? fs.readFileSync(path.join(root, ".node-version"), "utf8").trim() : "";
+  const major = version => Number(String(version).replace(/^v/, "").split(".")[0]);
+  !pinned || major(process.version) === major(pinned) ? ok(`Node.js ${process.version}${pinned ? ` (repo pins ${pinned})` : ""}`) : fail(`Node.js ${process.version}, but the repo uses ${pinned}`, `Install Node.js ${major(pinned)}.x.`);
+  fs.existsSync(path.join(root, "node_modules", "next", "package.json")) ? ok("dependencies installed") : fail("dependencies are not installed", "Run: npm ci");
+
+  console.log("\nEnvironment");
   if (!fs.existsSync(path.join(root, ".env.local"))) fail(".env.local is missing", "Copy .env.example to .env.local and fill in the values from Tany's shared secret store (never from git).");
   loadEnvConfig(root);
   const env = process.env;
@@ -50,6 +56,13 @@ async function main() {
     await db.query("begin read only");
     await db.query("select 1"); ok("staging database reachable (read-only)");
   } catch (error) { fail(`cannot reach the database (${error.code ?? error.name})`, "Check DATABASE_URL and your internet connection."); db = null; }
+  if (db) {
+    try {
+      const journal = JSON.parse(fs.readFileSync(path.join(root, "drizzle-postgres", "meta", "_journal.json"), "utf8")).entries;
+      const applied = Number((await db.query("select count(*)::int as n from drizzle.__drizzle_migrations")).rows[0].n);
+      applied >= journal.length ? ok(`database migrations up to date (${applied}/${journal.length})`) : fail(`database is missing migrations (${applied}/${journal.length} applied)`, "Ask before applying: npm run db:postgres:migrate (the online Worker uses the same database).");
+    } catch (error) { warn(`could not read the migration history (${error.code ?? error.name})`); }
+  }
 
   console.log("\nGoogle Cloud (WhatsApp tokens live in Secret Manager, project tany-whatsapp)");
   let google;
@@ -59,6 +72,14 @@ async function main() {
     await google.getAccessToken();
     ok("Google Application Default Credentials work");
   } catch { fail("no Google Application Default Credentials", "Run: gcloud auth application-default login   (with the Google account Tany gave Secret Manager access)."); google = null; }
+  if (google) {
+    try {
+      // Read-only probe: list at most one document id (no fields). Super Admin sign-in stores its handoff in Firestore.
+      const project = env.WHATSAPP_TOKEN_SECRET_PROJECT || "tany-whatsapp";
+      await google.request({ url: `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/businesses?pageSize=1&mask.fieldPaths=__name__` });
+      ok("Firestore readable (Super Admin sign-in)");
+    } catch (error) { fail(`cannot read Firestore (HTTP ${error.response?.status ?? error.name})`, "Ask the project owner for roles/datastore.user on tany-whatsapp (needed by npm run dev:admin-session)."); }
+  }
 
   if (businessId) {
     console.log(`\nBusiness ${businessId}`);
@@ -79,10 +100,10 @@ async function main() {
         const shared = !(own.connected && own.templates.length) && own.status === "active" && sharedId && sharedId !== businessId ? await load(sharedId) : null;
         let b = own;
         if (shared && shared.status === "active" && shared.connected && shared.templates.length) {
-          ok(`no WhatsApp number of its own: codes are sent by the shared sender ${sharedId} (${shared.number}, template ${shared.templates.join(", ")})`);
+          ok(`no WhatsApp number of its own: codes are sent by the shared sender ${sharedId} (number ID ${mask(shared.number)}, template ${shared.templates.join(", ")})`);
           b = shared;
         } else {
-          own.connected ? ok(`WhatsApp number connected (${own.number})`) : fail(`WhatsApp is not connected (account: ${own.account_status ?? "none"})`, `Connect it at https://localhost:3000/business/${businessId}/whatsapp/setup, or set WHATSAPP_OTP_SHARED_SENDER_BUSINESS to a ready business (e.g. test-retail).`);
+          own.connected ? ok(`WhatsApp number connected (number ID ${mask(own.number)})`) : fail(`WhatsApp is not connected (account: ${own.account_status ?? "none"})`, `Connect it at https://localhost:3000/business/${businessId}/whatsapp/setup, or set WHATSAPP_OTP_SHARED_SENDER_BUSINESS to a ready business (e.g. test-retail).`);
           own.templates.length ? ok(`approved Authentication template: ${own.templates.join(", ")}`) : fail("no approved Authentication (sign-in code) template", "Submit one from the business's Templates page and wait for Meta approval.");
           if (sharedId && shared) fail(`the shared sender ${sharedId} is not ready either`, `npm run setup:check -- --business ${sharedId}`);
         }
@@ -94,7 +115,7 @@ async function main() {
             const token = Buffer.from(secret.data.payload.data, "base64").toString("utf8");
             const meta = await fetch(`https://graph.facebook.com/${env.META_GRAPH_VERSION || "v26.0"}/${encodeURIComponent(b.number)}?fields=display_phone_number,quality_rating`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
             const body = await meta.json().catch(() => ({}));
-            meta.ok ? ok(`Meta accepts the token for ${body.display_phone_number ?? b.number} (quality ${body.quality_rating ?? "unknown"})`) : fail(`Meta rejected the token (HTTP ${meta.status}${body.error?.code ? `, code ${body.error.code}` : ""})`, "Reconnect WhatsApp for this business.");
+            meta.ok ? ok(`Meta accepts the token for ${mask(String(body.display_phone_number ?? b.number).replace(/D/g, ""))} (quality ${body.quality_rating ?? "unknown"})`) : fail(`Meta rejected the token (HTTP ${meta.status}${body.error?.code ? `, code ${body.error.code}` : ""})`, "Reconnect WhatsApp for this business.");
           } catch (error) { fail(`cannot read the WhatsApp token (HTTP ${error.response?.status ?? error.name})`, "Ask Tany to grant your Google account 'Secret Manager Secret Accessor' on project tany-whatsapp."); }
         }
         if (phone) {
