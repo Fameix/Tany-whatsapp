@@ -55,6 +55,7 @@ npm run dev:https:trust   # optional, once: trusts the local certificate (instal
 Without `dev:https:trust`, the browser warns about the certificate: choose Advanced → Proceed to localhost.
 
 **Super Admin sign-in:** with the server running, `npm run dev:admin-session` prints a one-time URL. Open it.
+For the online service, use `npm run admin:online-link` (see [handover.md](handover.md#super-admin-sign-in-online)).
 
 ## 4. Get a WhatsApp OTP
 

@@ -1,5 +1,4 @@
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 
 export function SuperAdminSignInRequired() {
   return (
@@ -8,11 +7,8 @@ export function SuperAdminSignInRequired() {
         <p className="text-sm font-medium text-primary">Tany Super Admin</p>
         <h1 className="text-2xl font-semibold tracking-tight">Super Admin sign-in required</h1>
         <p className="text-sm leading-6 text-muted-foreground">
-          Sign in to the Tany admin portal with your Super Admin account to open Messaging.
+          Open a sign-in link from a Tany administrator. Links expire after two minutes.
         </p>
-        <Button asChild>
-          <a href="https://app.tany.in/admin/messaging">Continue to Tany Admin</a>
-        </Button>
       </Card>
     </main>
   );

@@ -30,7 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AdminBusiness } from "@/lib/admin/types";
-import { adminProductFromPath, adminProductPath, stagingBootstrapAttemptParam } from "@/lib/admin/product-routes";
+import { adminProductFromPath, adminProductPath } from "@/lib/admin/product-routes";
 import { productNavigation, type ProductSection } from "@/lib/admin/product-navigation";
 import { workspaceProductModules, type WorkspaceProductModule } from "@/lib/admin/workspace-products";
 import { businessWorkspacePath } from "@/lib/admin/workspace-path";
@@ -301,12 +301,6 @@ export function AdminShell({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has(stagingBootstrapAttemptParam)) return;
-    url.searchParams.delete(stagingBootstrapAttemptParam);
-    window.history.replaceState(window.history.state, "", url);
-  }, [pathname]);
   const navigate = (href: string) => {
     setCommandOpen(false);
     router.push(href);

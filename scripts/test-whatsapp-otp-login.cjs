@@ -219,7 +219,7 @@ async function main() {
   assert.match(verify, /verifyBusinessLoginOtp\(body\.businessId, body\.phone, body\.code\)/);
   assert.match(verify, /response\.cookies\.set\(dashboardSessionCookieName, result\.token/, "same signed dashboard session cookie");
   assert.match(fs.readFileSync("app/admin/components/dashboard-access-required.tsx", "utf8"), /\/login\?business=\$\{encodeURIComponent\(businessId\)\}/);
-  for (const file of ["lib/admin/super-admin-session.ts", "lib/admin/directory-session.ts", "lib/admin/staging-admin-bootstrap.ts"])
+  for (const file of ["lib/admin/super-admin-session.ts", "lib/admin/directory-session.ts"])
     assert.doesNotMatch(fs.readFileSync(file, "utf8"), /phone-login|whatsapp-otp/, `${file}: Super Admin auth is unchanged`);
   const migration = fs.readFileSync("drizzle-postgres/0010_whatsapp_otp_login.sql", "utf8");
   assert.doesNotMatch(migration, /DROP\s+(TABLE|COLUMN|INDEX|CONSTRAINT)|DELETE\s+FROM|TRUNCATE|ALTER\s+COLUMN|UPDATE\s+"/i, "the migration only adds");

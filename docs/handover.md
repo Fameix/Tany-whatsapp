@@ -98,6 +98,12 @@ Content-Type: application/json
   `NO_AUTH_TEMPLATE`; `502` `SEND_FAILED` (Meta refused; the reason is in this service's log and Message Status).
 - Every call that passes validation sends a **real WhatsApp message**.
 
+## Super Admin sign-in online
+
+`/admin` on the online service needs a sign-in link. Run `npm run admin:online-link` with the online
+`MESSAGING_SERVICE_SECRET` in `.env.local`, and open the printed link within two minutes. The session lasts
+one hour. Never share the link: until it expires, anyone who has it can sign in as Super Admin.
+
 ## Deployment
 
 The online service is the Cloudflare Worker **`tany-whatsapp`** in the Cloudflare account **Tany**
