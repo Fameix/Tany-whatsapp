@@ -52,8 +52,10 @@ Granting a role (project owner runs it):
 gcloud projects add-iam-policy-binding tany-whatsapp --member=user:<email> --role=roles/secretmanager.secretAccessor --condition=None
 ```
 
-One-time Meta app settings (to confirm they are set): **App Domains** contains `localhost`; **Allowed
-Domains for the JavaScript SDK** contains `https://localhost:3000`.
+One-time Meta app settings for Connect WhatsApp on localhost (Meta app "Tany WA" → Settings → Basic →
+**App Domains**: `localhost`; Facebook Login for Business → Settings → **Allowed Domains for the JavaScript SDK**:
+`https://localhost:3000`). Checked 2026-12-16: App Domains is **empty**; the JavaScript SDK list cannot be read
+through the API (to confirm in the Meta dashboard).
 
 ## Data the local setup relies on (shared staging database, not in the repo)
 
@@ -125,6 +127,9 @@ npm run deploy:vinext                                # builds with Vite and depl
 
 Staged option: `npm run deploy:vinext -- --no-promote` uploads a version without sending traffic to it;
 promote it later with `npx wrangler versions deploy`.
+
+**Health of the current version** (`ffa6f88b`, deployed 2026-12-15 19:01 UTC from `main` `9016fa1`): no
+`exceededResources` or `scriptThrewException` in Cloudflare analytics up to 2026-12-16.
 
 **Check after deploying:** `https://tany-whatsapp.tany-8b9.workers.dev/login?business=test-retail` shows
 "Send code on WhatsApp"; Cloudflare analytics for the Worker show no new `exceededResources` or
