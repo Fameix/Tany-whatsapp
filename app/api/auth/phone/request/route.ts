@@ -18,7 +18,8 @@ export async function POST(request: NextRequest) {
     if (!body || typeof body !== "object") return NextResponse.json({ message: "Invalid request." }, { status: 400, headers });
     if (typeof body.phone !== "string") throw new PhoneLoginError("INVALID_PHONE", 400);
     if (body.businessId !== undefined && typeof body.businessId !== "string") throw new PhoneLoginError("WHATSAPP_UNAVAILABLE", 503);
-    const clientAddress = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "unknown";
+    // Cloudflare sets CF-Connecting-IP on every request to the Worker; the others cover local and proxied setups.
+    const clientAddress = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "unknown";
     if (body.businessId) await requestBusinessLoginOtp(body.businessId, body.phone, clientAddress);
     else await requestPhoneLoginOtp(body.phone, clientAddress);
     return NextResponse.json({ ok: true, channel: body.businessId ? "whatsapp" : "sms" }, { headers });

@@ -185,10 +185,11 @@ export type BusinessLoginDeps = {
   deliver?: (sender: WhatsAppOtpSender, phone: string, code: string) => Promise<void>;
 };
 const businessIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** Localhost only (`next dev`, never a Worker): WHATSAPP_OTP_ANY_NUMBER=true sends the code to any number so
- * delivery can be tested. Verifying it still requires membership, so a non-member never gets a session. */
+/** WHATSAPP_OTP_ANY_NUMBER=true (locally and online) sends the code to any number, not only members. The
+ * per-number and per-client limits still apply, and verifying still requires membership, so a non-member
+ * never gets a session. */
 export function whatsappOtpToAnyNumber(env = process.env) {
-  return env.WHATSAPP_OTP_ANY_NUMBER === "true" && env.NODE_ENV === "development" && globalThis.navigator?.userAgent !== "Cloudflare-Workers";
+  return env.WHATSAPP_OTP_ANY_NUMBER === "true";
 }
 const businessOtpHash = (id: string, tenant: string, code: string) => createHmac("sha256", secret()).update(`whatsapp:${id}:${tenant}:${code}`).digest("hex");
 

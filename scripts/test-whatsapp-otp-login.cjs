@@ -44,6 +44,8 @@ async function main() {
 
   // 2. Real SQL on temporary tables in the confirmed staging database.
   loadEnvConfig(process.cwd());
+  // Members-only delivery is under test here; the any-number switch is covered by test:login-entry-points.
+  delete process.env.WHATSAPP_OTP_ANY_NUMBER;
   assert.equal(process.env.MESSAGING_POSTGRES_TARGET, "staging", "requires explicit staging target");
   const raw = process.env.DATABASE_URL;
   assert.ok(raw, "DATABASE_URL required");

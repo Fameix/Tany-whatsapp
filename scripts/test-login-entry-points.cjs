@@ -48,14 +48,22 @@ async function main() {
   assert.deepEqual(sent, ["+919000000002"], "by default only members are sent a code");
   sent.length = 0;
   await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "development" }, () => request(false, "+919000000003"));
-  assert.deepEqual(sent, ["+919000000003"], "the localhost switch sends to any number");
+  assert.deepEqual(sent, ["+919000000003"], "the switch sends to any number locally");
   sent.length = 0;
   await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "production" }, () => request(false, "+919000000004"));
-  assert.deepEqual(sent, [], "never outside `next dev`");
+  assert.deepEqual(sent, ["+919000000004"], "and online (production) when the Worker sets it");
+  sent.length = 0;
+  await withEnv({ ...secretEnv, WHATSAPP_OTP_ANY_NUMBER: "false", NODE_ENV: "production" }, () => request(false, "+919000000007"));
+  assert.deepEqual(sent, [], "off unless exactly true");
   const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Cloudflare-Workers" }, configurable: true });
-  try { assert.equal(service.whatsappOtpToAnyNumber({ WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "development" }), false, "never on a Worker"); }
-  finally { if (navigator) Object.defineProperty(globalThis, "navigator", navigator); else delete globalThis.navigator; }
+  try {
+    assert.equal(service.whatsappOtpToAnyNumber({ WHATSAPP_OTP_ANY_NUMBER: "true", NODE_ENV: "production" }), true, "works on a Worker");
+    assert.equal(service.whatsappOtpToAnyNumber({ NODE_ENV: "production" }), false, "members only when unset");
+  } finally { if (navigator) Object.defineProperty(globalThis, "navigator", navigator); else delete globalThis.navigator; }
+  // Per-client limits online: the request route uses Cloudflare's client IP first.
+  assert.match(fs.readFileSync("app/api/auth/phone/request/route.ts", "utf8"), /headers\.get\("cf-connecting-ip"\) \?\? request\.headers\.get\("x-real-ip"\)/);
+  assert.match(fs.readFileSync("wrangler.jsonc", "utf8"), /"WHATSAPP_OTP_ANY_NUMBER": "true"/, "the online Worker turns the switch on");
   // Shared sender: a business without its own number uses WHATSAPP_OTP_SHARED_SENDER_BUSINESS.
   const model = await import("../lib/auth/whatsapp-otp-model.ts");
   const retail = { businessId: "test-retail", phoneNumberId: "pn-retail", template: { name: "tany_login_code", language: "en" } };
@@ -77,7 +85,7 @@ async function main() {
 
   const verifySource = fs.readFileSync("lib/admin/phone-login-service.ts", "utf8");
   assert.match(verifySource, /if \(!user\.rowCount \|\| !purchasedWorkspaceProducts[\s\S]{0,240}ACCOUNT_UNAVAILABLE/, "verifying still requires membership");
-  console.log("PASS WhatsApp OTP goes to members only by default; WHATSAPP_OTP_ANY_NUMBER=true sends to any number on localhost only (never in production or on a Worker); sign-in still requires membership");
+  console.log("PASS WhatsApp OTP goes to members only by default; WHATSAPP_OTP_ANY_NUMBER=true sends to any number, locally and on the Worker; rate limits use Cloudflare's client IP; sign-in still requires membership");
 
   const home = fs.readFileSync("app/page.tsx", "utf8");
   assert.match(home, /redirect\("\/admin"\)/);
