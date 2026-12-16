@@ -20,7 +20,8 @@
     "WHATSAPP_SETUP_LIVE_TESTS": "true",
     "WHATSAPP_SETUP_ALLOW_MANUAL_TEST": "false",
     "DEMO_AUTH_MODE": "false",
-    "WHATSAPP_OTP_SHARED_SENDER_BUSINESS": "test-retail"
+    "WHATSAPP_OTP_SHARED_SENDER_BUSINESS": "test-retail",
+    "WHATSAPP_OTP_ANY_NUMBER": "true"
   },
   "assets": {
     "directory": "dist/client",
