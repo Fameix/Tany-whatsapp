@@ -1,7 +1,9 @@
 import "server-only";
 import { objectInput, stringInput, AdminValidationError } from "@/lib/admin/validation";
 import { deliverWhatsAppOtp, whatsappOtpSender, WhatsAppOtpUnavailableError } from "@/lib/auth/whatsapp-otp";
+import { signInCodeDeliveries } from "@/lib/data/sign-in-code-deliveries";
 import { IntegrationError } from "@/lib/integration/http";
+import { getSenderNumber } from "@/lib/whatsapp/business-profile";
 
 type Deps = { sender?: typeof whatsappOtpSender; deliver?: typeof deliverWhatsAppOtp };
 
@@ -20,4 +22,21 @@ export async function sendSignInCode(businessId: string, input: unknown, deps: D
   });
   await (deps.deliver ?? deliverWhatsAppOtp)(sender, phone, code).catch(() => { throw new IntegrationError(502, "SEND_FAILED"); });
   return { sent: true };
+}
+
+type StatusDeps = { sender?: typeof whatsappOtpSender; number?: typeof getSenderNumber; deliveries?: typeof signInCodeDeliveries };
+
+/** The sender for this business's codes. Counts only: no recipient, message id or code. A part that can't be read is null. */
+export async function signInCodeStatus(businessId: string, deps: StatusDeps = {}) {
+  try {
+    const sender = await (deps.sender ?? whatsappOtpSender)(businessId);
+    const [number, last7Days] = await Promise.all([
+      (deps.number ?? getSenderNumber)(sender.businessId).catch(() => null),
+      (deps.deliveries ?? signInCodeDeliveries)(sender.businessId).catch(() => null),
+    ]);
+    return { ready: true, problem: null, sender: sender.businessId, template: sender.template, number, last7Days };
+  } catch (error) {
+    if (!(error instanceof WhatsAppOtpUnavailableError)) throw error;
+    return { ready: false, problem: error.reason, sender: null, template: null, number: null, last7Days: null };
+  }
 }
