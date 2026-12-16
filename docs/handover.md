@@ -61,6 +61,41 @@ Domains for the JavaScript SDK** contains `https://localhost:3000`.
 - Test Eats and Test Motos: active, no number of their own (they use the shared sender).
 - Members (who can sign in) are added with `npm run db:postgres:provision-phone-login -- <+E164> <business-id> "<name>"`.
 
+## Main Tany app (sends vendors' sign-in codes through this service)
+
+These settings belong to **Tany's main app**, not to this repository. The main app makes the code, limits
+requests and checks the answer; this service only delivers it on WhatsApp.
+
+| Main app setting | Value / what it is | Must match this service |
+|---|---|---|
+| `TANY_MESSAGING_API_URL` | Base URL of this service: `https://tany-whatsapp.tany-8b9.workers.dev` (online), or `http://localhost:3000` when this repo runs locally with `npm run dev` (it always uses port 3000; avoid a port clash with the main app). Not `http://localhost:3002`. | — |
+| `WHATSAPP_OTP_BUSINESS_ID` | The business whose WhatsApp sender delivers vendor codes: `test-retail` (it has its own number and an approved Authentication template) | Must be an active business in this service |
+| `MESSAGING_SERVICE_SECRET` | Signs the short-lived credential below (server-only; never `NEXT_PUBLIC_`) | **Yes, identical** to the Worker's secret, or every call returns 401 |
+| `TANY_MESSAGING_BUSINESS_BINDINGS` | Optional explicit map of main-app dealer IDs to business IDs, e.g. `{"<dealer-uuid>":"test-retail"}` (see `docs/client-whatsapp-operations.md`) | Business IDs must exist here |
+
+To confirm: `docs/messaging-integration.md` names the base-URL setting `MESSAGING_SERVICE_URL`, while the main
+app's own check uses `TANY_MESSAGING_API_URL`. Use the name the main app's code reads.
+
+**The call:**
+
+```http
+POST {TANY_MESSAGING_API_URL}/api/integration/v1/businesses/{WHATSAPP_OTP_BUSINESS_ID}/sign-in-code
+Authorization: Bearer <credential>
+Content-Type: application/json
+
+{ "phone": "+91XXXXXXXXXX", "code": "123456" }
+```
+
+- `phone`: an Indian mobile number with `+91`; `code`: six digits.
+- `<credential>` = `base64url(JSON claims) + "." + base64url(HMAC-SHA256(MESSAGING_SERVICE_SECRET, base64url(JSON claims)))`,
+  without `=` padding, where the claims are
+  `{ "aud": "tany-messaging-v1", "exp": <unix seconds, at most 120 s ahead>, "scope": { "kind": "business", "businessId": "<same id as in the URL>" } }`.
+  This is `signIntegrationAccess` in `lib/integration/access.ts`.
+- Answers: `200 {"version":1,"data":{"sent":true}}`; `400` invalid input; `401` wrong or expired credential
+  (usually a different `MESSAGING_SERVICE_SECRET`); `409` `BUSINESS_INACTIVE` / `NOT_CONNECTED` /
+  `NO_AUTH_TEMPLATE`; `502` `SEND_FAILED` (Meta refused; the reason is in this service's log and Message Status).
+- Every call that passes validation sends a **real WhatsApp message**.
+
 ## Deployment
 
 The online service is the Cloudflare Worker **`tany-whatsapp`** in the Cloudflare account **Tany**
