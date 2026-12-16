@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { signIntegrationAccess } from "@/lib/integration/access";
 import { resolveDashboardSession } from "@/lib/admin/dashboard-access";
-import { bootstrapStagingSuperAdmin } from "@/lib/admin/staging-admin-bootstrap";
 import { dashboardSessionCookieName } from "@/lib/admin/dashboard-cookie";
 import { whatsappSetupSessionCookieName } from "@/lib/admin/whatsapp-setup-session";
 import { businessSetupRouteBusinessId, businessSetupRouteHeader, resolveWhatsAppSetupAccess } from "@/lib/admin/whatsapp-setup-access";
@@ -17,10 +16,6 @@ export async function proxy(request: NextRequest) {
   const hostname = request.nextUrl.hostname;
   const localStaging = isLocalStaging(hostname) && isLocalStaging(request.headers.get("host") ?? hostname);
   const [, area, businessId] = request.nextUrl.pathname.split("/");
-  if (area === "admin") {
-    const bootstrap = await bootstrapStagingSuperAdmin(request);
-    if (bootstrap) return bootstrap;
-  }
   // The route trees own authorization. Only business routes use setup handoffs,
   // and /dashboard keeps its existing session or normal phone sign-in.
   const setupBusiness = area === "business"
@@ -52,7 +47,7 @@ export async function proxy(request: NextRequest) {
   }
   const aliasTarget = area === "admin" ? productWorkspaceTarget(request.nextUrl.pathname) : null;
   const alias = aliasTarget && await verifyDirectorySession(process.env.MESSAGING_SERVICE_SECRET ?? "",
-    request.cookies.get(dashboardSessionCookieName)?.value ?? "", request.headers.get("host") ?? hostname) ? aliasTarget : null;
+    request.cookies.get(dashboardSessionCookieName)?.value ?? "") ? aliasTarget : null;
   const requestHeaders = new Headers(request.headers);
   // Never trust a client-supplied marker. Only the canonical setup path can use a setup-only cookie in its layout.
   requestHeaders.delete(businessSetupRouteHeader);
@@ -81,7 +76,6 @@ async function productTestEntryRedirect(request: NextRequest) {
     request.cookies.get(dashboardSessionCookieName)?.value ?? "",
     request.cookies.get(whatsappSetupSessionCookieName)?.value ?? "",
     businessId,
-    request.headers.get("host") ?? nextUrl.host,
   );
   if (access.ok || access.reason !== "unauthenticated") return null;
   const response = NextResponse.redirect(new URL(entryPath, nextUrl.origin), 307);

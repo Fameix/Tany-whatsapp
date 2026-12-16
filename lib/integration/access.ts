@@ -1,7 +1,7 @@
 /** Portable server-to-server protocol. No Firebase, Meta, or browser credentials. */
 export type IntegrationScope =
   { kind: "directory" } | { kind: "business"; businessId: string };
-type Audience = "tany-messaging-v1" | "tany-dashboard-v1" | "tany-whatsapp-setup-v1";
+type Audience = "tany-messaging-v1" | "tany-dashboard-v1" | "tany-whatsapp-setup-v1" | "tany-admin-link-v1";
 type Claims = { aud: Audience; exp: number; scope: IntegrationScope };
 const enc = new TextEncoder();
 const dashboardCredentialLifetime = () =>
