@@ -29,7 +29,7 @@ async function main() {
   let stored = { about: "Old about", description: "", email: "", address: "", websites: [], vertical: "UNDEFINED", profile_picture_url: "" };
   const calls = [];
   let failNext = null;
-  let phoneRecord = { verified_name: "Tany WB", display_phone_number: "+91 63814 17396", name_status: "APPROVED", quality_rating: "GREEN" };
+  let phoneRecord = { verified_name: "Tany WB", display_phone_number: "+91 98765 43210", name_status: "APPROVED", quality_rating: "GREEN" };
   const graph = async (url, init = {}) => {
     const target = String(url);
     if (new URL(target).hostname.endsWith(".neon.tech")) return originalFetch(url, init);
@@ -54,7 +54,7 @@ async function main() {
     // Read.
     const read = await service.getBusinessProfile("test-retail");
     assert.equal(read.profile.about, "Old about");
-    assert.deepEqual(read.displayName, { name: "Tany WB", phone: "+91 63814 17396", status: "approved", quality: "high" });
+    assert.deepEqual(read.displayName, { name: "Tany WB", phone: "+91 98765 43210", status: "approved", quality: "high" });
     assert.equal(read.diagnostics.phoneNumberId, phoneNumberId);
     assert.ok(Date.parse(read.diagnostics.refreshedAt) > 0, "the read time is recorded");
     assert.equal(JSON.stringify(read).includes(token), false, "the snapshot sent to the browser carries no token");
@@ -143,7 +143,7 @@ async function main() {
     for (const [rating, expected] of [["GREEN", "high"], ["YELLOW", "medium"], ["RED", "low"], [undefined, "unknown"]]) assert.equal(model.qualityRating(rating), expected);
 
     // Refresh re-reads Meta every time; nothing is served from a previous read.
-    phoneRecord = { verified_name: "Tany WB", display_phone_number: "+91 63814 17396", name_status: "PENDING_REVIEW" };
+    phoneRecord = { verified_name: "Tany WB", display_phone_number: "+91 98765 43210", name_status: "PENDING_REVIEW" };
     const first = await service.getBusinessProfile("test-retail");
     assert.equal(first.displayName.status, "pending", "pending renders from Meta");
     assert.equal(first.displayName.quality, "unknown", "quality is Unknown when Meta doesn't report it");

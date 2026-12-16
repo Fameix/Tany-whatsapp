@@ -5,7 +5,7 @@
 - Catalog ID: `1125148453496527`
 - WABA ID: `1385856453537364`
 - Phone Number ID: `1288169907722833`
-- Business phone: `+91 80726 56887`
+- Business phone: `+91 XXXXX XXXXX`
 
 ## Requested action
 
