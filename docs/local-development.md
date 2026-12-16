@@ -63,8 +63,8 @@ Open one of these and click **Send code on WhatsApp**:
 - `http://localhost:3000/login?business=test-retail` (its own number)
 - `http://localhost:3000/login?business=test-eats` and `…=test-motos` (the shared sender: Test Retail's number)
 
-With `WHATSAPP_OTP_ANY_NUMBER=true` (the `.env.example` default, localhost only) **any number** receives
-the code. Verifying it signs you in only if the number is a **member** of that business; otherwise you see
+With `WHATSAPP_OTP_ANY_NUMBER=true` (the `.env.example` default, also set on the online Worker) **any number**
+receives the code. Verifying it signs you in only if the number is a **member** of that business; otherwise you see
 "This phone number does not have dashboard access." To make a number a member:
 
 ```bash
@@ -72,8 +72,8 @@ npm run db:postgres:provision-phone-login -- +91XXXXXXXXXX test-retail "Your Nam
 npm run setup:check -- --business test-retail --phone +91XXXXXXXXXX
 ```
 
-Limits: one code per minute and 5 per hour per number and business. Online (and with the switch off) a
-number that isn't a member gets the same "Code sent" answer, but nothing is sent.
+Limits: one code per minute and 5 per hour per number and business, and 20 per hour per client network.
+With the switch off, a number that isn't a member gets the same "Code sent" answer, but nothing is sent.
 
 ## 5. Connect WhatsApp for a new vendor (business)
 

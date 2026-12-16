@@ -22,7 +22,7 @@ local and online share the same database and sessions. "Own value OK" = each per
 | `WHATSAPP_TOKEN_SECRET_PROJECT` | Google Cloud project with the WhatsApp token secrets (`tany-whatsapp`) | `.env.example` | Yes | No |
 | `WHATSAPP_SETUP_LIVE_TESTS` | Real Meta connection test before activation (`true`) | `.env.example` | Yes | No |
 | `WHATSAPP_OTP_SHARED_SENDER_BUSINESS` | Business whose number sends codes for businesses without one (`test-retail`) | `.env.example` | Yes (set in `wrangler.jsonc`) | No |
-| `WHATSAPP_OTP_ANY_NUMBER` | Localhost only: send the code to any number (delivery testing) | `.env.example` | No (ignored online) | Yes |
+| `WHATSAPP_OTP_ANY_NUMBER` | `true`: send the sign-in code to any number, not only members (sign-in still needs membership; rate limits apply) | `.env.example` | Yes (set in `wrangler.jsonc`) | Yes |
 | `WHATSAPP_SETUP_ALLOW_MANUAL_TEST`, `DEMO_AUTH_MODE`, `TANY_LOCAL_AUTO_SIGN_IN` | Test shortcuts; keep `false` | `.env.example` | Yes (`false`) | No |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Optional SMS sign-in on plain `/login`; not configured online today | Twilio account (to confirm: none exists yet) | — | — |
 | `AUTOMATION_WORKER_SECRET` | Scheduled automation worker (only if you run it) | Tany secret store | Yes | No |
