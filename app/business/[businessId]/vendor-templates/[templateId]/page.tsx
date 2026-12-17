@@ -21,7 +21,7 @@ async function Editor({ params }: Props) {
   const template = stored
     ? {
       id: stored.id, status: stored.status, metaTemplateId: stored.metaTemplateId, rejectionReason: stored.rejectionReason, storedCategory: stored.storedCategory,
-      content: { name: stored.name, category: stored.category, language: stored.language, header: stored.header, body: stored.body, footer: stored.footer, buttons: stored.buttons, examples: stored.examples },
+      content: { name: stored.name, category: stored.category, language: stored.language, header: stored.header, headerImage: stored.headerImage, body: stored.body, footer: stored.footer, buttons: stored.buttons, examples: stored.examples },
     }
     : { id: null, status: "draft" as const, metaTemplateId: null, rejectionReason: null, storedCategory: "utility", content: newVendorTemplate(product) };
   return <TemplateEditor key={template.id ?? "new"} businessId={businessId} root={root} template={template} connected={connected} localStaging={await localStagingWorkspace()} vendorProduct={product} />;

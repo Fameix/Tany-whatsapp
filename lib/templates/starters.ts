@@ -5,12 +5,14 @@ import type { TemplateButton, TemplateContent } from "./model";
  *
  * Tany-provided starting points. They are never approved and never stored as a
  * business's template: choosing one creates a draft the business owns and submits. */
-export type StarterTemplate = Omit<TemplateContent, "language" | "header" | "footer"> & {
+export type StarterTemplate = Omit<TemplateContent, "language" | "header" | "headerImage" | "footer"> & {
   key: string;
   title: string;
   purpose: string;
   /** Shown first in the library, ahead of the category groups. */
   featured?: boolean;
+  /** Path of a ready-made header picture in public/. */
+  picture?: string;
 };
 
 const url = (text: string): TemplateButton => ({ type: "URL", text, url: "" });

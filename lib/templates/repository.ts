@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { postgresDb } from "@/lib/data/postgres-client";
 import { databaseMode } from "@/lib/data/repository";
+import type { HeaderImage } from "./header-image";
 import { metaComponents, templateContentFrom, type TemplateCategory, type TemplateContent, type TemplateStatus } from "./model";
 
 /** A business-owned template. Starter templates are never stored here until a business copies one. */
@@ -66,28 +67,51 @@ function definitionFor(content: TemplateContent, extra: Row) {
   return { ...content, components: metaComponents(content), ...extra };
 }
 
+/** Everything but the header picture's bytes, which only `templateHeaderImage` and `publicHeaderImage` read. */
+const templateColumns = sql`legacy_template_id, name, language, category, status, body, meta_template_id, updated_at, definition - 'headerImageData' as definition`;
+
+const imageFrom = (row: Row | undefined): HeaderImage | null => {
+  const image = row?.image as { id?: unknown; type?: unknown; data?: unknown } | null | undefined;
+  return image && typeof image.id === "string" && typeof image.type === "string" && typeof image.data === "string"
+    ? { id: image.id, type: image.type, bytes: new Uint8Array(Buffer.from(image.data, "base64")) } : null;
+};
+const storedImage = (image: HeaderImage) => ({ id: image.id, type: image.type, data: Buffer.from(image.bytes).toString("base64") });
+
+export async function templateHeaderImage(businessId: string, id: string): Promise<HeaderImage | null> {
+  requireStore();
+  const business = await tenantId(businessId);
+  return imageFrom((await rows(postgresDb().execute(sql`select definition->'headerImageData' as image from whatsapp_templates where messaging_business_id = ${business} and legacy_template_id = ${id} limit 1`)))[0]);
+}
+
+/** A picture by its id alone, for the public link WhatsApp downloads it from. */
+export async function publicHeaderImage(businessId: string, imageId: string): Promise<HeaderImage | null> {
+  requireStore();
+  const business = await tenantId(businessId);
+  return imageFrom((await rows(postgresDb().execute(sql`select definition->'headerImageData' as image from whatsapp_templates where messaging_business_id = ${business} and definition->>'headerImage' = ${imageId} limit 1`)))[0]);
+}
+
 const isNameConflict = (error: unknown) => error instanceof Error && /whatsapp_templates_business_name_language_unique|duplicate key/i.test(`${error.message} ${(error as { cause?: { message?: string } }).cause?.message ?? ""}`);
 
 export async function listBusinessTemplates(businessId: string): Promise<BusinessTemplate[]> {
   requireStore();
   const business = await tenantId(businessId);
-  const result = await rows(postgresDb().execute(sql`select * from whatsapp_templates where messaging_business_id = ${business} order by updated_at desc`));
+  const result = await rows(postgresDb().execute(sql`select ${templateColumns} from whatsapp_templates where messaging_business_id = ${business} order by updated_at desc`));
   return result.map(row => fromRow(row, businessId));
 }
 
 export async function getBusinessTemplate(businessId: string, id: string): Promise<BusinessTemplate | null> {
   requireStore();
   const business = await tenantId(businessId);
-  const result = await rows(postgresDb().execute(sql`select * from whatsapp_templates where messaging_business_id = ${business} and legacy_template_id = ${id} limit 2`));
+  const result = await rows(postgresDb().execute(sql`select ${templateColumns} from whatsapp_templates where messaging_business_id = ${business} and legacy_template_id = ${id} limit 2`));
   if (result.length > 1) throw new Error("TEMPLATE_ROW_INCONSISTENT");
   return result[0] ? fromRow(result[0], businessId) : null;
 }
 
-export async function createBusinessTemplate(businessId: string, content: TemplateContent, extra: { starterKey?: string; product?: string } = {}) {
+export async function createBusinessTemplate(businessId: string, content: TemplateContent, extra: { starterKey?: string; product?: string; image?: HeaderImage } = {}) {
   requireStore();
   const business = await tenantId(businessId);
   const id = `tpl_${randomUUID().replace(/-/g, "")}`;
-  const definition = definitionFor(content, { id, businessId, status: "draft", starterKey: extra.starterKey ?? null, vertical: extra.product ?? null });
+  const definition = definitionFor(content, { id, businessId, status: "draft", starterKey: extra.starterKey ?? null, vertical: extra.product ?? null, ...(extra.image ? { headerImageData: storedImage(extra.image) } : {}) });
   try {
     await postgresDb().execute(sql`insert into whatsapp_templates (messaging_business_id, legacy_template_id, name, language, category, status, body, variables, definition, created_at, updated_at)
       values (${business}, ${id}, ${content.name}, ${content.language}, ${content.category}, 'draft', ${content.body}, ${JSON.stringify({ examples: content.examples })}::jsonb, ${JSON.stringify(definition)}::jsonb, now(), now())`);
@@ -120,7 +144,7 @@ export async function createAuthenticationTemplate(businessId: string, input: { 
 export async function updateBusinessTemplate(
   businessId: string,
   id: string,
-  change: { content?: TemplateContent; status?: TemplateStatus; metaTemplateId?: string | null; rejectionReason?: string | null; submittedAt?: string | null; category?: TemplateCategory },
+  change: { content?: TemplateContent; image?: HeaderImage; status?: TemplateStatus; metaTemplateId?: string | null; rejectionReason?: string | null; submittedAt?: string | null; category?: TemplateCategory },
 ) {
   requireStore();
   const current = await getBusinessTemplate(businessId, id);
@@ -135,10 +159,13 @@ export async function updateBusinessTemplate(
     rejectionReason: change.rejectionReason === undefined ? current.rejectionReason : change.rejectionReason,
     submittedAt: change.submittedAt === undefined ? current.submittedAt : change.submittedAt,
   });
+  // The picture's bytes aren't part of the loaded template: set them, keep them, or drop them with the picture.
+  const image = change.image ? sql`${JSON.stringify({ headerImageData: storedImage(change.image) })}::jsonb`
+    : content.headerImage ? sql`jsonb_strip_nulls(jsonb_build_object('headerImageData', definition->'headerImageData'))` : sql`'{}'::jsonb`;
   const metaTemplateId = change.metaTemplateId === undefined ? current.metaTemplateId : change.metaTemplateId;
   try {
     await postgresDb().execute(sql`update whatsapp_templates set name = ${content.name}, language = ${content.language}, category = ${category}, status = ${status},
-      body = ${content.body}, meta_template_id = ${metaTemplateId}, variables = ${JSON.stringify({ examples: content.examples })}::jsonb, definition = ${JSON.stringify(definition)}::jsonb, updated_at = now()
+      body = ${content.body}, meta_template_id = ${metaTemplateId}, variables = ${JSON.stringify({ examples: content.examples })}::jsonb, definition = ${JSON.stringify(definition)}::jsonb || ${image}, updated_at = now()
       where messaging_business_id = ${business} and legacy_template_id = ${id}`);
   } catch (error) {
     if (isNameConflict(error)) throw new TemplateNameTakenError();

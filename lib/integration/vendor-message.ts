@@ -4,20 +4,24 @@ import { databaseMode, runtimeRepositoryFor } from "@/lib/data/repository";
 import { PostgresMessagingRepository } from "@/lib/data/postgres-messaging-repository";
 import { IntegrationError } from "@/lib/integration/http";
 import { isPlatformBusiness } from "@/lib/messaging/platform-business";
-import { isSendableWithBodyParameters, metaComponents, templateVariables } from "@/lib/templates/model";
+import { headerImagePath, isSendableWithBodyParameters, metaComponents, templateVariables } from "@/lib/templates/model";
 import { listBusinessTemplates, type BusinessTemplate } from "@/lib/templates/repository";
 import { isAnyVendorTemplate } from "@/lib/templates/vendor-templates";
 import { sendingAccessToken } from "@/lib/whatsapp/runtime-account";
 
-export type VendorMessage = { phone: string; template: string; language: string; parameters: string[] };
+export type VendorMessage = { phone: string; template: string; language: string; parameters: string[]; /** Public https link to the header picture. */ image?: string };
 
 /** Meta refuses new lines, tabs and long runs of spaces inside a value. */
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
-export function vendorMessagePayload({ phone, template, language, parameters }: VendorMessage) {
+export function vendorMessagePayload({ phone, template, language, parameters, image }: VendorMessage) {
+  const components = [
+    ...(image ? [{ type: "header", parameters: [{ type: "image", image: { link: image } }] }] : []),
+    ...(parameters.length ? [{ type: "body", parameters: parameters.map(text => ({ type: "text", text })) }] : []),
+  ];
   return {
     messaging_product: "whatsapp", recipient_type: "individual", to: phone.replace(/^\+/, ""), type: "template",
-    template: { name: template, language: { code: language }, ...(parameters.length ? { components: [{ type: "body", parameters: parameters.map(text => ({ type: "text", text })) }] } : {}) },
+    template: { name: template, language: { code: language }, ...(components.length ? { components } : {}) },
   };
 }
 
@@ -26,7 +30,7 @@ export function vendorTemplateProblem(template: BusinessTemplate | undefined, pa
   if (!template || template.status !== "approved") return "TEMPLATE_NOT_APPROVED";
   // Meta can move an approved template to Marketing.
   if (template.storedCategory !== "utility") return "TEMPLATE_NOT_UTILITY";
-  return templateVariables(template.body).length === parameters.length && isSendableWithBodyParameters(metaComponents(template)) ? null : "TEMPLATE_CHANGED";
+  return templateVariables(template.body).length === parameters.length && isSendableWithBodyParameters(metaComponents({ ...template, headerImage: "" })) ? null : "TEMPLATE_CHANGED";
 }
 
 async function platformNumber(businessId: string) {
@@ -65,8 +69,8 @@ async function store(businessId: string, message: VendorMessage, messageId: stri
 }
 
 /** Sends a vendor one approved account message from Tany's own number. The caller decides who gets it and that they get it once.
- * The values are not stored or logged. */
-export async function sendVendorMessage(businessId: string, input: unknown, deps: Deps = {}) {
+ * The values are not stored or logged. `origin` is this service's own address, where WhatsApp downloads the header picture. */
+export async function sendVendorMessage(businessId: string, input: unknown, origin: string, deps: Deps = {}) {
   const value = objectInput(input, ["phone", "template", "parameters"]);
   const phone = stringInput(value.phone, "phone", 16);
   const name = stringInput(value.template, "template", 120);
@@ -80,7 +84,7 @@ export async function sendVendorMessage(businessId: string, input: unknown, deps
   const template = (await (deps.templates ?? listBusinessTemplates)(businessId)).find(item => item.name === name && item.language === "en");
   const problem = vendorTemplateProblem(template, parameters);
   if (problem) throw new IntegrationError(409, problem);
-  const message = { phone, template: name, language: "en", parameters };
+  const message = { phone, template: name, language: "en", parameters, ...(template!.headerImage ? { image: `${origin}${headerImagePath(template!.headerImage)}` } : {}) };
   const messageId = await (deps.deliver ?? deliver)(phoneNumberId, message);
   // It is already sent: a record that can't be saved must not make the caller think otherwise.
   await (deps.store ?? store)(businessId, message, messageId).catch(() => console.error("[VENDOR_MESSAGE_RECORD_FAILED]", { messageId }));

@@ -26,6 +26,24 @@ async function main() {
   assert.deepEqual(issue("retail_offer", "marketing"), ["buttons"]);
   assert.deepEqual(issue("retail_offer", "marketing", [{ type: "QUICK_REPLY", text: stopOffersLabel }]), []);
   assert.equal(newVendorTemplate("motos").name, "motos_");
+
+  // Header pictures: only the welcomes have one, the file exists, and Meta's format is right.
+  const { existsSync, readFileSync } = require("node:fs");
+  const { readHeaderImage } = await import("../lib/templates/header-image.ts");
+  const pictured = products.flatMap(product => vendorStarters[product]).filter(starter => starter.picture);
+  assert.deepEqual(pictured.map(starter => starter.key), ["eats_welcome_trial", "eats_welcome_free"]);
+  for (const starter of pictured) assert.ok(existsSync(`public${starter.picture}`), starter.picture);
+  const bytes = readFileSync("public/vendor-templates/eats-welcome.jpg");
+  const image = await readHeaderImage(new Blob([bytes], { type: "text/html" }));
+  assert.equal(image.type, "image/jpeg", "the type comes from the bytes");
+  assert.match(image.id, model.headerImagePattern);
+  const withImage = { ...model.emptyTemplate(), ...pictured[0], headerImage: image.id };
+  assert.deepEqual(model.validateTemplate(withImage), []);
+  assert.deepEqual(model.metaComponents(withImage, "4::h")[0], { type: "HEADER", format: "IMAGE", example: { header_handle: ["4::h"] } });
+  assert.deepEqual(model.validateTemplate({ ...withImage, header: "Hello" }).map(item => item.field), ["header"]);
+  assert.equal(model.isSendableWithBodyParameters(model.metaComponents(withImage)), false, "shop senders still refuse pictures");
+  assert.equal(model.templateContentFrom({ headerImage: "../../etc" }).headerImage, "");
+  for (const bad of [null, "x", new Blob([]), new Blob(["<svg/>"]), new Blob([new Uint8Array(900_001)])]) await assert.rejects(readHeaderImage(bad));
   console.log("PASS vendor templates");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

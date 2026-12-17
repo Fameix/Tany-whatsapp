@@ -22,6 +22,8 @@ Deploy this service before a Tany release that uses it. Test: `npm run test:inte
 
 `POST /api/integration/v1/businesses/tany-platform/vendor-message` with `{ "phone": "+91XXXXXXXXXX", "template": "eats_welcome_trial", "parameters": ["..."] }` sends one approved English vendor template from Tany's own number. `parameters` fill `{{1}}`, `{{2}}`, ... in order. Only the Tany sender can use it, and only for Utility templates. Tany's main app decides who gets a message and makes sure it goes once.
 
+A template can have a header picture instead of a text header, added on its page. It is stored with the template, uploaded to Meta when the template is submitted, and downloaded by WhatsApp from the public `GET /api/public/template-images/<id>` on each send, so the caller changes nothing. The id is the picture's SHA-256. Shops' templates can't have one. Banner sources are in `docs/banners`.
+
 Answers: 200 sent. 409, nothing was sent: `NOT_CONNECTED`, `TEMPLATE_NOT_APPROVED`, `TEMPLATE_NOT_UTILITY` (Meta moved it to Marketing), or `TEMPLATE_CHANGED` (the number of values differs). 502 `SEND_FAILED`: Meta refused it. 502 `SEND_UNKNOWN`: no clear answer; it may have arrived, so do not repeat it.
 
 Deploy this service before a Tany release that uses it. Test: `npm run test:vendor-message`.

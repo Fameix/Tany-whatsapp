@@ -2,11 +2,12 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { DashboardAuthorizationError } from "@/lib/admin/dashboard-session";
 import { emptyTemplate, templateContentFrom, type TemplateContent } from "@/lib/templates/model";
+import { HeaderImageError, readHeaderImage } from "@/lib/templates/header-image";
 import { refreshTemplateStatus, submitTemplateToMeta, TemplateSubmissionError } from "@/lib/templates/meta-templates";
 import { createBusinessTemplate, deleteBusinessTemplate, getBusinessTemplate, listBusinessTemplates, TemplateNameTakenError, updateBusinessTemplate } from "@/lib/templates/repository";
 import type { StarterTemplate } from "@/lib/templates/starters";
 
-export type TemplateActionResult = { ok: true; id: string; message?: string } | { ok: false; message: string };
+export type TemplateActionResult = { ok: true; id: string; message?: string; headerImage?: string } | { ok: false; message: string };
 
 /** Whose templates an action manages. Callers authorize before building one. */
 export type TemplateScope = {
@@ -19,11 +20,14 @@ export type TemplateScope = {
   includes?: (name: string) => boolean;
   /** An extra rule for saved and submitted content; returns the problem to show. */
   check?: (content: TemplateContent) => string | undefined;
+  /** Whether these templates may carry a header picture. Only the vendor sender can send one. */
+  pictures?: boolean;
 };
 
 function failure(error: unknown): TemplateActionResult {
   if (error instanceof DashboardAuthorizationError) return { ok: false, message: "You don't have access to this business." };
   if (error instanceof TemplateNameTakenError) return { ok: false, message: "A template with this name and language already exists. Choose another name." };
+  if (error instanceof HeaderImageError) return { ok: false, message: error.message };
   if (error instanceof TemplateSubmissionError) return { ok: false, message: error.message };
   console.error("[TEMPLATE_ACTION_FAILED]", { error: error instanceof Error ? error.name : typeof error });
   return { ok: false, message: "Something went wrong. Please try again." };
@@ -53,29 +57,34 @@ function cleanContent(input: unknown): TemplateContent {
 }
 
 /** Copies a read-only starter into a draft owned by the scope's business. */
-export async function copyStarter(scope: TemplateScope, starter: StarterTemplate | null | undefined): Promise<TemplateActionResult> {
+export async function copyStarter(scope: TemplateScope, starter: StarterTemplate | null | undefined, picture?: unknown): Promise<TemplateActionResult> {
   if (!starter) return { ok: false, message: "This starter template isn't available for your product." };
+  const image = scope.pictures && starter.picture ? await readHeaderImage(picture) : undefined;
   const taken = new Set((await listBusinessTemplates(scope.ownerId)).map(template => `${template.name}:${template.language}`));
   let name = starter.name;
   for (let n = 2; taken.has(`${name}:en`); n++) name = `${starter.name}_${n}`;
-  const id = await createBusinessTemplate(scope.ownerId, { ...emptyTemplate(), name, category: starter.category, body: starter.body, buttons: starter.buttons.map(button => ({ ...button })), examples: [...starter.examples] }, { starterKey: starter.key, product: scope.product });
+  const id = await createBusinessTemplate(scope.ownerId, { ...emptyTemplate(), headerImage: image?.id ?? "", name, category: starter.category, body: starter.body, buttons: starter.buttons.map(button => ({ ...button })), examples: [...starter.examples] }, { starterKey: starter.key, product: scope.product, image });
   return { ok: true, id };
 }
 
-export async function save(scope: TemplateScope, id: string | null, input: unknown): Promise<TemplateActionResult> {
-  const content = cleanContent(input);
+export async function save(scope: TemplateScope, id: string | null, input: unknown, picture?: unknown): Promise<TemplateActionResult> {
+  const cleaned = cleanContent(input);
+  const image = scope.pictures && picture ? await readHeaderImage(picture) : undefined;
+  const current = id ? await find(scope, id) : null;
+  if (id && !current) return missing;
+  // The client can keep the saved picture or remove it; only an upload adds one.
+  const headerImage = image?.id ?? (cleaned.headerImage && cleaned.headerImage === current?.headerImage ? current.headerImage : "");
+  const content = { ...cleaned, headerImage };
   if (!/^[a-z0-9_]{1,120}$/.test(content.name)) return { ok: false, message: "Give the template a name using lowercase letters, numbers and underscores." };
   const problem = scope.check?.(content);
   if (problem) return { ok: false, message: problem };
-  if (!id) return { ok: true, id: await createBusinessTemplate(scope.ownerId, content, { product: scope.product }), message: "Draft saved." };
-  const current = await find(scope, id);
-  if (!current) return missing;
+  if (!id || !current) return { ok: true, id: await createBusinessTemplate(scope.ownerId, content, { product: scope.product, image }), message: "Draft saved.", headerImage };
   if (current.status !== "draft" && current.status !== "rejected") return { ok: false, message: "Templates in review or approved by Meta can't be edited." };
   // A submitted template keeps its name and language; Meta identifies it by them.
   if (current.metaTemplateId && (content.name !== current.name || content.language !== current.language))
     return { ok: false, message: "A template submitted to Meta keeps its name and language. Create a new template to change them." };
-  await updateBusinessTemplate(scope.ownerId, id, { content, status: current.status });
-  return { ok: true, id, message: "Draft saved." };
+  await updateBusinessTemplate(scope.ownerId, id, { content, image, status: current.status });
+  return { ok: true, id, message: "Draft saved.", headerImage };
 }
 
 export async function submit(scope: TemplateScope, id: string): Promise<TemplateActionResult> {

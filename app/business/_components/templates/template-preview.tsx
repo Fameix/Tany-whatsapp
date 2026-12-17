@@ -15,12 +15,14 @@ function bodyParts(body: string, examples: string[]) {
 const buttonIcon = { QUICK_REPLY: CornerUpLeft, URL: ExternalLink, PHONE_NUMBER: Phone } as const;
 
 /** WhatsApp-style rendering of a template message. */
-export function TemplatePreview({ header, body, footer, buttons, examples, className, compact = false }: {
-  header?: string; body: string; footer?: string; buttons: TemplateButton[]; examples: string[]; className?: string; compact?: boolean;
+export function TemplatePreview({ header, image, body, footer, buttons, examples, className, compact = false }: {
+  header?: string; image?: string; body: string; footer?: string; buttons: TemplateButton[]; examples: string[]; className?: string; compact?: boolean;
 }) {
   return (
     <div className={cn("rounded-xl bg-[#efe7dd] p-3", compact ? "" : "p-4", className)} aria-label="WhatsApp message preview">
       <div className="max-w-[300px] overflow-hidden rounded-lg rounded-tl-none bg-white shadow-[0_1px_0.5px_rgb(0_0_0/0.13)]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an already sized picture */}
+        {image && <div className="p-1 pb-0"><img src={image} alt="Header picture" className="aspect-[1.91] w-full rounded-md object-cover" /></div>}
         <div className="px-3 pt-2 pb-1.5">
           {header?.trim() && <p className="mb-1 text-sm font-semibold text-zinc-900">{header}</p>}
           <p className={cn("whitespace-pre-wrap break-words text-zinc-900", compact ? "text-[12.5px] leading-[18px]" : "text-[13.5px] leading-5")}>
