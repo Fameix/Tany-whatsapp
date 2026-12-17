@@ -97,6 +97,20 @@ export async function submitAuthenticationTemplate(businessId: string, name: str
   return (await getBusinessTemplate(businessId, id))!;
 }
 
+/** Records a sign-in code template Meta has already approved on this business's own WABA, so a number that
+ * moves to another business keeps its template. Returns null when Meta has no such template. */
+export async function linkAuthenticationTemplate(businessId: string, name: string, language: string): Promise<BusinessTemplate | null> {
+  if (!/^[a-z0-9_]{1,120}$/.test(name)) throw new TemplateSubmissionError("INVALID", "Use lowercase letters, numbers and underscores.");
+  const { wabaId, token } = await metaAccount(businessId);
+  const result = await graph<{ data?: { id?: string; name?: string; language?: string; status?: string; category?: string }[] }>(
+    `${encodeURIComponent(wabaId)}/message_templates?name=${encodeURIComponent(name)}&fields=id,name,language,status,category&limit=100`, token, { method: "GET" });
+  // Meta's name filter also returns partial matches.
+  const found = (result.data ?? []).find(item => item.name === name && item.language === language && metaCategory(item.category) === "authentication" && item.id);
+  if (!found) return null;
+  const id = await createAuthenticationTemplate(businessId, { name, language, metaTemplateId: String(found.id), status: statusFromMeta(found.status) });
+  return getBusinessTemplate(businessId, id);
+}
+
 /** Why Meta may refuse templates for this business: its WABA's review, verification and health,
  * read with the business's own token. Identifiers are not returned. */
 export async function wabaTemplateReadiness(businessId: string) {

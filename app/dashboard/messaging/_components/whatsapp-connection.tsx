@@ -103,6 +103,7 @@ export function WhatsAppConnection({
   dashboardHref,
   businessId,
   connectLabel = "Connect with Meta",
+  description = "Link your business WhatsApp number to start using your inbox, automations and campaigns.",
   signupEndpoint,
   stagingHref,
 }: {
@@ -111,6 +112,7 @@ export function WhatsAppConnection({
   dashboardHref: string;
   businessId: string;
   connectLabel?: string;
+  description?: string;
   signupEndpoint?: string;
   stagingHref?: string;
 }) {
@@ -262,7 +264,7 @@ export function WhatsAppConnection({
             <div className="text-center">
               <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"><MessageCircle className="size-6" aria-hidden="true" /></span>
               <h1 className="mt-5 text-xl font-semibold">Connect WhatsApp</h1>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Link your business WhatsApp number to start using your inbox, automations and campaigns.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
             </div>
             {error && <p role="alert" className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"><CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />{error}</p>}
             {stagingHref ? <Button asChild className="min-h-11 w-full"><a href={stagingHref}>Connect with Meta on staging</a></Button> : <Button className="min-h-11 w-full" disabled={busy} onClick={launchEmbeddedSignup}>

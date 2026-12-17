@@ -4,6 +4,7 @@ import { databaseMode, runtimeRepositoryFor } from "@/lib/data/repository";
 import { Timestamp } from "firebase-admin/firestore";
 import { documentId, serverTimestamp } from "@/lib/messaging/services/shared";
 import { isActiveTanyVertical } from "@/lib/messaging/vertical-config";
+import { isPlatformBusiness } from "@/lib/messaging/platform-business";
 import { accountAccessToken, isAllowedTokenSecretName } from "@/lib/whatsapp/credentials";
 import { postgresShadowWrite } from "@/lib/data/repository";
 import type { WhatsAppSetup } from "@/lib/whatsapp/setup-types";
@@ -61,7 +62,7 @@ function project(
 async function checkedBusiness(businessId: string) {
   documentId(businessId);
   const business = await (await runtimeRepositoryFor()).getBusiness(businessId);
-  if (!business || business.active !== true || !isActiveTanyVertical(business.vertical))
+  if (!business || business.active !== true || !(isActiveTanyVertical(business.vertical) || isPlatformBusiness(business)))
     throw new SetupError(
       "BUSINESS_UNAVAILABLE",
       "This business is unavailable.",

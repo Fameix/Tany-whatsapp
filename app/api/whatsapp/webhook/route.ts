@@ -6,8 +6,9 @@ import {
 } from "@/lib/messaging/orchestration-debug";
 import { recordDeliveryReceipts } from "@/lib/admin/delivery-receipts";
 import { NextRequest, NextResponse } from "next/server";
-import { findBusinessByPhoneNumberId } from "@/lib/messaging/business";
+import { findWhatsAppRecipient, isPlatformSender } from "@/lib/messaging/business";
 import { processIncomingMessage } from "@/lib/messaging/services/incoming-message-service";
+import { answerVendorMessage } from "@/lib/messaging/services/vendor-assistant-service";
 import {
   safeWhatsAppDebugText,
   safeWhatsAppError,
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     if (Array.isArray(value?.statuses) && value?.metadata?.phone_number_id) {
       const receiptBusiness = debugValue(
         "findBusinessByPhoneNumberId.receipts",
-        await findBusinessByPhoneNumberId(value.metadata.phone_number_id),
+        await findWhatsAppRecipient(value.metadata.phone_number_id),
         trace,
       );
       if (receiptBusiness)
@@ -124,7 +125,7 @@ export async function POST(request: NextRequest) {
 
     const business = debugValue(
       "findBusinessByPhoneNumberId",
-      await findBusinessByPhoneNumberId(receivedPhoneNumberId),
+      await findWhatsAppRecipient(receivedPhoneNumberId),
       trace,
     );
 
@@ -143,6 +144,7 @@ export async function POST(request: NextRequest) {
       businessId: safeWhatsAppDebugText(business.id),
       vertical: safeWhatsAppDebugText(business.vertical),
     });
+    if (isPlatformSender(business)) return NextResponse.json(await answerVendorMessage(business, message, request));
     const result = await debugCall(
       "processIncomingMessage",
       () =>

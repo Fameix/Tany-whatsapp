@@ -1,6 +1,7 @@
 import { databaseMode, repositoryFor } from "@/lib/data/repository";
 import { PostgresMessagingRepository } from "@/lib/data/postgres-messaging-repository";
 import { isActiveTanyVertical } from "@/lib/messaging/vertical-config";
+import { isPlatformBusiness, platformBusiness } from "@/lib/messaging/platform-business";
 import type { Business } from "@/lib/messaging/types";
 
 export type { Business } from "@/lib/messaging/types";
@@ -12,9 +13,21 @@ const safePhoneMappingDiagnostic = (phoneNumberId: string) => ({
   length: phoneNumberId.length,
 });
 
-export async function findBusinessByPhoneNumberId(
+/** Tany's own sender (lib/messaging/platform-business). It is not a shop, so it is never a `Business`. */
+export type PlatformSender = Omit<Business, "vertical"> & { vertical: typeof platformBusiness.vertical };
+export const isPlatformSender = (business: Business | PlatformSender): business is PlatformSender => isPlatformBusiness(business);
+
+/** A shop only: Tany's own sender is refused here like any other non-product. */
+export async function findBusinessByPhoneNumberId(phoneNumberId: string): Promise<Business | null> {
+  const found = await findWhatsAppRecipient(phoneNumberId);
+  if (found && isPlatformSender(found)) throw new Error(`Tany vertical is not active for business ${found.id}`);
+  return found as Business | null;
+}
+
+/** Whoever owns the number a message was sent to: a shop, or Tany itself. */
+export async function findWhatsAppRecipient(
   phoneNumberId: string
-): Promise<Business | null> {
+): Promise<Business | PlatformSender | null> {
   let data;
   if (postgresPhoneLookup()) {
     try {
@@ -32,6 +45,9 @@ export async function findBusinessByPhoneNumberId(
     }
   } else data = await (await repositoryFor()).findActiveBusinessByPhoneNumberId(phoneNumberId);
   if (!data) return null;
+
+  if (isPlatformBusiness(data))
+    return { id: data.id, name: data.name, vertical: platformBusiness.vertical, whatsappPhoneNumberId: data.whatsappPhoneNumberId, active: data.active };
 
   if (!isActiveTanyVertical(data.vertical)) {
     throw new Error(`Tany vertical is not active for business ${data.id}`);

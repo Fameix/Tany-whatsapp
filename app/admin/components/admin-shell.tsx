@@ -134,6 +134,7 @@ function adminNavigation(): Array<{ label?: string; links: NavLink[] }> {
       links: [
         { label: "Overview", href: root, icon: LayoutDashboard },
         { label: "Businesses", href: `${root}/businesses`, icon: Building2, nested: true },
+        { label: "Tany sender", href: `${root}/tany-sender`, icon: MessageCircle },
       ],
     },
     {
