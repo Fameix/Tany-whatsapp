@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 async function main() {
   const model = await import("../lib/templates/model.ts");
-  const { vendorStarters, vendorTemplateIssues, isVendorTemplateOf, newVendorTemplate } = await import("../lib/templates/vendor-templates.ts");
+  const { vendorStarters, vendorTemplateIssues, isVendorTemplateOf, newVendorTemplate, stopOffersLabel } = await import("../lib/templates/vendor-templates.ts");
   const products = ["retail", "eats", "motos"];
   const names = new Set();
   for (const product of products) {
@@ -15,13 +15,16 @@ async function main() {
       assert.equal(starter.examples.length, model.templateVariables(starter.body).length);
       assert.ok(model.isSendableWithBodyParameters(model.metaComponents(content)));
       assert.doesNotMatch(starter.body, /customer|phone|address/i, "a shop's customer details stay out of Tany's messages");
+      if (starter.category === "utility") assert.doesNotMatch(starter.body, /\b(?:offer|discount|upgrade|renew now|% off|save|hurry)\b/i, `${starter.key}: persuasive wording is Marketing`);
+      else assert.ok(starter.buttons.some(button => button.text === stopOffersLabel), `${starter.key} can be stopped`);
       for (const other of products) assert.equal(isVendorTemplateOf(other, starter.name), other === product);
     }
   }
-  const issue = (name, category = "utility") => vendorTemplateIssues("retail", { name, category }).map(item => item.field);
+  const issue = (name, category = "utility", buttons = []) => vendorTemplateIssues("retail", { name, category, buttons }).map(item => item.field);
   assert.deepEqual(issue("retail_new_order"), []);
   for (const name of ["eats_new_order", "retail", "retail_", "new_order", "tany_login_code"]) assert.deepEqual(issue(name), ["name"], name);
-  assert.deepEqual(issue("retail_offer", "marketing"), ["category"]);
+  assert.deepEqual(issue("retail_offer", "marketing"), ["buttons"]);
+  assert.deepEqual(issue("retail_offer", "marketing", [{ type: "QUICK_REPLY", text: stopOffersLabel }]), []);
   assert.equal(newVendorTemplate("motos").name, "motos_");
   console.log("PASS vendor templates");
 }

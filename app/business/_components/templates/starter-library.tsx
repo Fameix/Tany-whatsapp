@@ -56,7 +56,7 @@ export function StarterLibrary({ starters, businessId, root, productLabel, vendo
     ...(["utility", "marketing"] as const).map(category => ({
       id: category,
       title: category === "utility" ? "Utility" : "Marketing",
-      description: category === "utility" ? vendor ? "Updates a vendor expects" : "Order, payment and appointment updates" : "Offers, follow-ups and feedback",
+      description: category === "utility" ? vendor ? "Facts about a vendor's account and orders" : "Order, payment and appointment updates" : vendor ? "Offers and news, only for vendors who agreed to them" : "Offers, follow-ups and feedback",
       items: starters.filter(starter => starter.category === category && !starter.featured),
     })),
   ].filter(group => group.items.length);
