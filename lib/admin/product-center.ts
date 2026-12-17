@@ -1,4 +1,5 @@
 import "server-only";
+import { isPlatformBusiness } from "@/lib/messaging/platform-business";
 import { sql } from "drizzle-orm";
 import { postgresDb } from "@/lib/data/postgres-client";
 import { tanyProducts, type TanyProduct } from "@/lib/messaging/vertical-config";
@@ -101,6 +102,8 @@ export async function listProductBusinesses(now = Date.now()): Promise<ProductBu
     const id = text(row.legacy_business_id);
     if (!id) return [];
     const vertical = text(row.vertical);
+    // Tany's own sender is not a business; it has its own page (/admin/tany-sender).
+    if (isPlatformBusiness({ id, vertical })) return [];
     return [{
       id, name: text(row.name) || id,
       product: products.has(vertical) ? vertical as TanyVertical : null,

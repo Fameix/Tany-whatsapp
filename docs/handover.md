@@ -21,7 +21,7 @@ local and online share the same database and sessions. "Own value OK" = each per
 | `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID` | Public IDs of the Tany Meta app and its Embedded Signup configuration | Already in `.env.example` | Yes | No |
 | `WHATSAPP_TOKEN_SECRET_PROJECT` | Google Cloud project with the WhatsApp token secrets (`tany-whatsapp`) | `.env.example` | Yes | No |
 | `WHATSAPP_SETUP_LIVE_TESTS` | Real Meta connection test before activation (`true`) | `.env.example` | Yes | No |
-| `WHATSAPP_OTP_SHARED_SENDER_BUSINESS` | Business whose number sends codes for businesses without one (`test-retail`) | `.env.example` | Yes (set in `wrangler.jsonc`) | No |
+| `WHATSAPP_OTP_SHARED_SENDER_BUSINESS` | Whose number sends codes for businesses without one (`tany-platform`, Tany's own sender) | `.env.example` | Yes (set in `wrangler.jsonc`) | No |
 | `WHATSAPP_OTP_ANY_NUMBER` | `true`: send the sign-in code to any number, not only members (sign-in still needs membership; rate limits apply) | `.env.example` | Yes (set in `wrangler.jsonc`) | Yes |
 | `WHATSAPP_SETUP_ALLOW_MANUAL_TEST`, `DEMO_AUTH_MODE`, `TANY_LOCAL_AUTO_SIGN_IN` | Test shortcuts; keep `false` | `.env.example` | Yes (`false`) | No |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Optional SMS sign-in on plain `/login`; not configured online today | Twilio account (to confirm: none exists yet) | — | — |
@@ -57,6 +57,12 @@ One-time Meta app settings for Connect WhatsApp on localhost (Meta app "Tany WA"
 `https://localhost:3000`). Checked 2026-12-16: App Domains is **empty**; the JavaScript SDK list cannot be read
 through the API (to confirm in the Meta dashboard).
 
+**Tany sender:** Tany's own number is the business `tany-platform`, managed only in Super Admin → **Tany sender**.
+It sends vendors' sign-in codes and answers their questions about Tany (`lib/messaging/vendor-assistant.ts`). Its
+answers repeat facts published on tany.in, so change both together. It is not a shop: no shop login, workspace,
+automation or product report includes it. Connecting the number creates the record and links the approved
+`tany_login_code` template. Tany's main app must use `WHATSAPP_OTP_BUSINESS_ID=tany-platform`.
+
 **WhatsApp token expiry:** Connect WhatsApp uses the configuration "Tany WhatsApp Embedded Signup"
 (`1550663447108336`), whose token never expires. Nothing renews stored tokens, so do not switch to an expiring
 configuration. A number connected with an earlier configuration keeps its old token until it is disconnected and
@@ -77,7 +83,7 @@ requests and checks the answer; this service only delivers it on WhatsApp.
 | Main app setting | Value / what it is | Must match this service |
 |---|---|---|
 | `TANY_MESSAGING_API_URL` | Base URL of this service: `https://tany-whatsapp.tany-8b9.workers.dev` (online), or `http://localhost:3000` when this repo runs locally with `npm run dev` (it always uses port 3000; avoid a port clash with the main app). Not `http://localhost:3002`. | — |
-| `WHATSAPP_OTP_BUSINESS_ID` | The business whose WhatsApp sender delivers vendor codes: `test-retail` (it has its own number and an approved Authentication template) | Must be an active business in this service |
+| `WHATSAPP_OTP_BUSINESS_ID` | The business whose WhatsApp sender delivers vendor codes: `tany-platform`, Tany's own sender | Must be an active business in this service |
 | `MESSAGING_SERVICE_SECRET` | Signs the short-lived credential below (server-only; never `NEXT_PUBLIC_`) | **Yes, identical** to the Worker's secret, or every call returns 401 |
 | `TANY_MESSAGING_BUSINESS_BINDINGS` | Optional explicit map of main-app dealer IDs to business IDs, e.g. `{"<dealer-uuid>":"test-retail"}` (see `docs/client-whatsapp-operations.md`) | Business IDs must exist here |
 

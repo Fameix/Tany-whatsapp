@@ -31,6 +31,7 @@
     "diagnose:firestore": "node scripts/diagnose-firestore.cjs",
     "dev:admin-session": "node scripts/create-local-admin-session.cjs",
     "admin:online-link": "node scripts/create-online-admin-link.cjs",
+    "test:tany-sender": "node scripts/test-tany-sender.cjs",
     "test:admin-sign-in": "node scripts/test-admin-sign-in.cjs",
     "dev:vinext": "vite dev --port 3001",
     "build:vinext": "vite build",
