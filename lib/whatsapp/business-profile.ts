@@ -72,6 +72,14 @@ export async function getBusinessProfile(businessId: string, { fetcher = fetch }
   };
 }
 
+/** The connected number as Meta shows it: display name, its review status and the quality rating. */
+export async function getSenderNumber(businessId: string, { fetcher = fetch }: Dependencies = {}): Promise<DisplayName> {
+  const { phoneNumberId, token } = await profileAccount(businessId);
+  const phone = await graph<{ verified_name?: string; display_phone_number?: string; name_status?: string; quality_rating?: string }>(
+    fetcher, `${graphRoot()}/${phoneNumberId}?fields=verified_name,display_phone_number,name_status,quality_rating`, token, { signal: AbortSignal.timeout(8_000) });
+  return { name: text(phone.verified_name), phone: text(phone.display_phone_number), status: displayNameStatus(phone.name_status), quality: qualityRating(phone.quality_rating) };
+}
+
 /** Saves profile fields, then re-reads them so the caller shows what Meta actually stored. */
 export async function updateBusinessProfile(businessId: string, input: EditableProfile, dependencies: Dependencies = {}) {
   const issues = validateProfile(input);
