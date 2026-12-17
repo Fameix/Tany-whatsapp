@@ -63,6 +63,13 @@ answers repeat facts published on tany.in, so change both together. It is not a 
 automation or product report includes it. Connecting the number creates the record and links the approved
 `tany_login_code` template. Tany's main app must use `WHATSAPP_OTP_BUSINESS_ID=tany-platform`.
 
+**Vendor templates:** Super Admin → a live product → **Vendor templates** manages what Tany sends that product's
+vendors. All products share the Tany sender's WhatsApp account, so the template name starts with the product
+(`retail_new_order`) and that prefix decides which product page shows it. They are Utility only: complaints about
+marketing would put sign-in codes, which use the same number, at risk. Keep a shop's customer details out of them.
+Approving a template sends nothing; there is no sending endpoint for them yet. The product's **Templates** page is
+different: it belongs to that product's test shop and its customers.
+
 **WhatsApp token expiry:** Connect WhatsApp uses the configuration "Tany WhatsApp Embedded Signup"
 (`1550663447108336`), whose token never expires. Nothing renews stored tokens, so do not switch to an expiring
 configuration. A number connected with an earlier configuration keeps its old token until it is disconnected and
@@ -71,8 +78,8 @@ is built into the Worker, so a change needs a build and deploy.
 
 ## Data the local setup relies on (shared staging database, not in the repo)
 
-- Test Retail: active, WhatsApp number connected, approved Authentication template `tany_login_code`.
-- Test Eats and Test Motos: active, no number of their own (they use the shared sender).
+- Test Retail, Test Eats and Test Motos: active, no number of their own (Tany's number was disconnected from Test
+  Retail on 2026-12-17). Their sign-in codes use the shared Tany sender once it is connected.
 - Members (who can sign in) are added with `npm run db:postgres:provision-phone-login -- <+E164> <business-id> "<name>"`.
 
 ## Main Tany app (sends vendors' sign-in codes through this service)

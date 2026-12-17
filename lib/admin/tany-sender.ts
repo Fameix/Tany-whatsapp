@@ -5,7 +5,9 @@ import { PostgresMessagingRepository } from "@/lib/data/postgres-messaging-repos
 import { signInCodeStatus } from "@/lib/integration/sign-in-code";
 import { isPlatformBusiness, platformBusiness } from "@/lib/messaging/platform-business";
 import { linkAuthenticationTemplate } from "@/lib/templates/meta-templates";
-import { listBusinessTemplates } from "@/lib/templates/repository";
+import type { ProductTestProduct } from "@/lib/admin/product-test-tenants";
+import { getBusinessTemplate, listBusinessTemplates } from "@/lib/templates/repository";
+import { isVendorTemplateOf } from "@/lib/templates/vendor-templates";
 import { getClientWhatsAppConnection, type ClientWhatsAppConnection } from "@/lib/whatsapp/client-connection";
 import { SetupError } from "@/lib/whatsapp/setup-service";
 
@@ -41,4 +43,19 @@ export async function loadTanySender() {
   if (!await platformRecord()) return { connection: notConnected, codes: null };
   const connection = await getClientWhatsAppConnection(platformBusiness.id);
   return { connection, codes: connection.status === "connected" ? await signInCodeStatus(platformBusiness.id) : null };
+}
+
+export async function tanySenderConnected() {
+  return !!await platformRecord() && (await getClientWhatsAppConnection(platformBusiness.id)).status === "connected";
+}
+
+/** One product's vendor templates. Empty until the Tany sender exists. */
+export async function listVendorTemplates(product: ProductTestProduct) {
+  if (!await platformRecord()) return [];
+  return (await listBusinessTemplates(platformBusiness.id)).filter(template => isVendorTemplateOf(product, template.name));
+}
+
+export async function getVendorTemplate(product: ProductTestProduct, id: string) {
+  const template = await platformRecord() ? await getBusinessTemplate(platformBusiness.id, id) : null;
+  return template && isVendorTemplateOf(product, template.name) ? template : null;
 }

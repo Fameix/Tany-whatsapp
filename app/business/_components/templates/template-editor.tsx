@@ -8,7 +8,10 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { limits, nextVariable, templateLanguages, templateVariables, validateTemplate, type TemplateButton, type TemplateContent, type TemplateStatus } from "@/lib/templates/model";
+import type { ProductTestProduct } from "@/lib/admin/product-test-tenants";
+import { vendorTemplateIssues } from "@/lib/templates/vendor-templates";
 import { deleteTemplate, refreshTemplate, saveTemplate, submitTemplate } from "./actions";
+import { deleteVendorTemplate, refreshVendorTemplate, saveVendorTemplate, submitVendorTemplate } from "./vendor-actions";
 import { CategoryBadge, TemplatePreview, TemplateStatusBadge } from "./template-preview";
 
 export type EditorTemplate = { id: string | null; status: TemplateStatus; content: TemplateContent; metaTemplateId: string | null; rejectionReason: string | null; storedCategory: string };
@@ -31,7 +34,13 @@ function Counter({ value, max }: { value: number; max: number }) {
   return <span className={cn("text-[11px] tabular-nums", value > max ? "text-primary" : "text-muted-foreground")}>{value}/{max}</span>;
 }
 
-export function TemplateEditor({ businessId, root, template, connected, localStaging = false }: { businessId: string; root: string; template: EditorTemplate; connected: boolean; localStaging?: boolean }) {
+const shopActions = { save: saveTemplate, submit: submitTemplate, refresh: refreshTemplate, remove: deleteTemplate };
+const vendorActions = { save: saveVendorTemplate, submit: submitVendorTemplate, refresh: refreshVendorTemplate, remove: deleteVendorTemplate };
+
+/** `vendorProduct` edits a message Tany sends to that product's vendors, instead of one a shop sends to its customers. */
+export function TemplateEditor({ businessId, root, template, connected, localStaging = false, vendorProduct }: { businessId: string; root: string; template: EditorTemplate; connected: boolean; localStaging?: boolean; vendorProduct?: ProductTestProduct }) {
+  const actions = vendorProduct ? vendorActions : shopActions;
+  const reader = vendorProduct ? "Vendor" : "Customer";
   const router = useRouter();
   const [content, setContent] = useState(template.content);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -41,7 +50,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
   const editable = template.status === "draft" || template.status === "rejected";
   const lockedIdentity = !!template.metaTemplateId;
   const variables = templateVariables(content.body);
-  const issues = validateTemplate(content);
+  const issues = [...(vendorProduct ? vendorTemplateIssues(vendorProduct, content) : []), ...validateTemplate(content)];
   const dirty = JSON.stringify(content) !== JSON.stringify(template.content);
 
   const update = (patch: Partial<TemplateContent>) => setContent(current => {
@@ -63,19 +72,19 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
     setMessage(null);
     try {
       if (kind === "delete") {
-        const result = await deleteTemplate(businessId, template.id!);
+        const result = await actions.remove(businessId, template.id!);
         if (result.ok) { router.push(root); return; }
         setMessage({ tone: "error", text: result.message });
         return;
       }
       if (kind === "refresh") {
-        const result = await refreshTemplate(businessId, template.id!);
+        const result = await actions.refresh(businessId, template.id!);
         setMessage(result.ok ? { tone: "ok", text: result.message ?? "Updated." } : { tone: "error", text: result.message });
         router.refresh();
         return;
       }
       // Submitting always saves the latest edits first.
-      const saved = editable && (dirty || !template.id) ? await saveTemplate(businessId, template.id, content) : { ok: true as const, id: template.id! };
+      const saved = editable && (dirty || !template.id) ? await actions.save(businessId, template.id, content) : { ok: true as const, id: template.id! };
       if (!saved.ok) { setMessage({ tone: "error", text: saved.message }); return; }
       if (kind === "save") {
         setMessage({ tone: "ok", text: saved.message ?? "Draft saved." });
@@ -83,7 +92,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
         else router.refresh();
         return;
       }
-      const submitted = await submitTemplate(businessId, saved.id);
+      const submitted = await actions.submit(businessId, saved.id);
       setMessage(submitted.ok ? { tone: "ok", text: submitted.message ?? "Submitted." } : { tone: "error", text: submitted.message });
       if (!template.id) router.replace(`${root}/${encodeURIComponent(saved.id)}`);
       else router.refresh();
@@ -104,7 +113,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {template.status === "pending" ? "Meta is reviewing this template. It can be used once approved."
-              : template.status === "approved" ? "Approved by Meta. Use it in Inbox, Automations and Campaigns."
+              : template.status === "approved" ? vendorProduct ? "Approved by Meta. Tany can send it once the app is set up to use it." : "Approved by Meta. Use it in Inbox, Automations and Campaigns."
                 : "Write your message, then submit it to Meta for approval."}
           </p>
         </div>
@@ -129,7 +138,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
         <div className="flex gap-2 rounded-lg bg-primary/8 px-4 py-3 text-sm text-primary"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><p><span className="font-medium">Meta rejected this template:</span> {template.rejectionReason}. Edit it and submit again.</p></div>
       )}
       {localStaging && (editable || template.status === "pending") && <p className="rounded-lg bg-muted px-4 py-3 text-xs text-muted-foreground">Open the staging workspace to submit templates or check their approval status. Drafts can be saved here.</p>}
-      {!localStaging && editable && !connected && <p className="rounded-lg bg-muted px-4 py-3 text-xs text-muted-foreground">Connect WhatsApp to submit templates to Meta. You can still save drafts.</p>}
+      {!localStaging && editable && !connected && <p className="rounded-lg bg-muted px-4 py-3 text-xs text-muted-foreground">{vendorProduct ? "Connect Tany's number under Tany sender to submit templates to Meta." : "Connect WhatsApp to submit templates to Meta."} You can still save drafts.</p>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <fieldset disabled={!editable} className="flex min-w-0 flex-col gap-6 rounded-xl bg-card p-4 shadow-[0_1px_2px_rgb(9_9_11/0.05),0_0_0_1px_rgb(9_9_11/0.06)] sm:p-6">
@@ -137,14 +146,14 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">
             <label className="flex flex-col gap-1.5 text-xs font-medium">
               Template name
-              <Input value={content.name} disabled={!editable || lockedIdentity} maxLength={limits.name} placeholder="order_confirmed" className="font-mono" onChange={e => update({ name: e.target.value.toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "") })} />
+              <Input value={content.name} disabled={!editable || lockedIdentity} maxLength={limits.name} placeholder={vendorProduct ? `${vendorProduct}_new_update` : "order_confirmed"} className="font-mono" onChange={e => update({ name: e.target.value.toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "") })} />
             </label>
             <label className="flex flex-col gap-1.5 text-xs font-medium">
               Category
               <select className={fieldClass} value={content.category} onChange={e => update({ category: e.target.value === "marketing" ? "marketing" : "utility" })}>
                 <option value="utility">Utility</option>
-                <option value="marketing">Marketing</option>
-                <option value="authentication" disabled>Authentication (coming soon)</option>
+                {(!vendorProduct || content.category === "marketing") && <option value="marketing">Marketing</option>}
+                {!vendorProduct && <option value="authentication" disabled>Authentication (coming soon)</option>}
               </select>
             </label>
             <label className="flex flex-col gap-1.5 text-xs font-medium">
@@ -154,7 +163,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
               </select>
             </label>
           </div>
-          <p className="-mt-4 text-[11px] text-muted-foreground">{content.category === "utility" ? "Utility: updates a customer expects, like order, payment or appointment confirmations." : "Marketing: offers, announcements and follow-ups. Customers can opt out."}</p>
+          <p className="-mt-4 text-[11px] text-muted-foreground">{vendorProduct ? "Utility: service updates a vendor expects. Tany's number sends no marketing, because sign-in codes depend on it." : content.category === "utility" ? "Utility: updates a customer expects, like order, payment or appointment confirmations." : "Marketing: offers, announcements and follow-ups. Customers can opt out."}</p>
 
           <Section title="Header" optional>
             <div className="flex items-center gap-2">
@@ -163,7 +172,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
             </div>
           </Section>
 
-          <Section title="Body" description="Use {{1}}, {{2}} … for details that change per customer.">
+          <Section title="Body" description={`Use {{1}}, {{2}} … for details that change per ${reader.toLowerCase()}.`}>
             <textarea ref={bodyRef} value={content.body} rows={6} maxLength={limits.body + 100} onChange={e => update({ body: e.target.value })}
               className="min-h-32 w-full rounded-md border bg-background px-3 py-2 text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60" placeholder="Hi {{1}}, your order {{2}} has been confirmed." />
             <div className="flex items-center justify-between">
@@ -172,7 +181,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
             </div>
           </Section>
 
-          <Section title="Variable examples" description="Meta reviews your template with these sample values. They are not sent to customers.">
+          <Section title="Variable examples" description={`Meta reviews your template with these sample values. They are not sent to ${reader.toLowerCase()}s.`}>
             {variables.length ? (
               <div className="flex flex-col gap-2">
                 {variables.map((n, index) => (
@@ -204,7 +213,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
                   <Input aria-label="Button label" value={button.text} maxLength={limits.buttonText} placeholder="Label" onChange={e => setButton(index, { ...button, text: e.target.value })} />
                   {button.type === "URL" ? <Input aria-label="Website link" value={button.url} placeholder="https://" onChange={e => setButton(index, { ...button, url: e.target.value.trim() })} />
                     : button.type === "PHONE_NUMBER" ? <Input aria-label="Phone number" value={button.phoneNumber} placeholder="+919876543210" onChange={e => setButton(index, { ...button, phoneNumber: e.target.value.trim() })} />
-                      : <span className="hidden text-xs text-muted-foreground sm:block">Customer taps to reply</span>}
+                      : <span className="hidden text-xs text-muted-foreground sm:block">{reader} taps to reply</span>}
                   <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Remove ${button.text || "button"}`} onClick={() => update({ buttons: content.buttons.filter((_, i) => i !== index) })}><X className="size-4" aria-hidden="true" /></Button>
                 </div>
               ))}
@@ -225,7 +234,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
         <aside className="flex flex-col gap-2 lg:sticky lg:top-6 lg:self-start">
           <p className="text-xs font-medium text-muted-foreground">Preview</p>
           <TemplatePreview header={content.header} body={content.body} footer={content.footer} buttons={content.buttons} examples={content.examples} className="min-h-40" />
-          <p className="text-[11px] leading-4 text-muted-foreground">Highlighted text shows your example values. Customers see the real details you send.</p>
+          <p className="text-[11px] leading-4 text-muted-foreground">Highlighted text shows your example values. {reader}s see the real details you send.</p>
         </aside>
       </div>
     </div>
