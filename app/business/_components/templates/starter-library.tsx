@@ -17,7 +17,13 @@ function StarterCard({ starter, businessId, root, vendor }: { starter: StarterTe
   const variables = templateVariables(starter.body);
   const use = () => startTransition(async () => {
     setError("");
-    const result = await (vendor ? copyVendorStarter : copyStarterTemplate)(businessId, starter.key);
+    const form = new FormData();
+    if (starter.picture) {
+      const picture = await fetch(starter.picture).then(response => (response.ok ? response.blob() : null)).catch(() => null);
+      if (!picture) { setError("The template's picture couldn't be loaded. Try again."); return; }
+      form.set("picture", picture);
+    }
+    const result = await (vendor ? copyVendorStarter(businessId, starter.key, form) : copyStarterTemplate(businessId, starter.key));
     if (result.ok) router.push(`${root}/${encodeURIComponent(result.id)}`);
     else setError(result.message);
   });
@@ -30,7 +36,7 @@ function StarterCard({ starter, businessId, root, vendor }: { starter: StarterTe
         </div>
         <CategoryBadge category={starter.category} />
       </div>
-      <TemplatePreview body={starter.body} buttons={starter.buttons} examples={starter.examples} compact className="mx-4 mt-4" />
+      <TemplatePreview image={starter.picture} body={starter.body} buttons={starter.buttons} examples={starter.examples} compact className="mx-4 mt-4" />
       <dl className="mx-4 mt-4 flex flex-col gap-1 text-xs">
         <div className="flex gap-2"><dt className="w-16 shrink-0 text-muted-foreground">Variables</dt><dd className="min-w-0 text-foreground/80">{variables.length ? variables.map(n => `{{${n}}} ${starter.examples[n - 1]}`).join(" · ") : "None"}</dd></div>
         <div className="flex gap-2"><dt className="w-16 shrink-0 text-muted-foreground">Buttons</dt><dd className="min-w-0 text-foreground/80">{starter.buttons.length ? starter.buttons.map(button => button.text).join(" · ") : "None"}</dd></div>

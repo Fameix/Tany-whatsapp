@@ -13,6 +13,8 @@ export type TemplateContent = {
   category: Exclude<TemplateCategory, "authentication">;
   language: string;
   header: string;
+  /** The stored header picture's id (lib/templates/header-image), or "". Instead of a text header. */
+  headerImage: string;
   body: string;
   footer: string;
   buttons: TemplateButton[];
@@ -32,9 +34,12 @@ export const templateLanguages = [
 ] as const;
 
 export const limits = { name: 120, header: 60, body: 1024, footer: 60, buttonText: 25, buttons: 10, urlButtons: 2, phoneButtons: 1, example: 200 };
+/** A header picture's id: the SHA-256 of its bytes, so a changed picture gets a new link. */
+export const headerImagePattern = /^[a-f0-9]{64}$/;
+export const headerImagePath = (id: string) => `/api/public/template-images/${id}`;
 const variablePattern = /\{\{(\d+)\}\}/g;
 
-export const emptyTemplate = (): TemplateContent => ({ name: "", category: "utility", language: "en", header: "", body: "", footer: "", buttons: [], examples: [] });
+export const emptyTemplate = (): TemplateContent => ({ name: "", category: "utility", language: "en", header: "", headerImage: "", body: "", footer: "", buttons: [], examples: [] });
 
 /** Positional variables used in the body, ascending and de-duplicated. */
 export function templateVariables(body: string) {
@@ -60,6 +65,7 @@ export function validateTemplate(content: TemplateContent): TemplateIssue[] {
   if (!/^[a-z]{2,3}(_[A-Z]{2})?$/.test(content.language)) add("language", "Choose a language.");
   if (content.header.length > limits.header) add("header", `Keep the header under ${limits.header} characters.`);
   if (/\{\{/.test(content.header)) add("header", "Headers can't contain variables.");
+  if (content.headerImage && content.header.trim()) add("header", "Use a picture or header text, not both.");
   const body = content.body.trim();
   if (!body) add("body", "Write the message body.");
   if (content.body.length > limits.body) add("body", `Keep the body under ${limits.body} characters.`);
@@ -85,11 +91,12 @@ export function validateTemplate(content: TemplateContent): TemplateIssue[] {
 
 type MetaComponent = Record<string, unknown> & { type: string };
 
-/** Components in Meta's create-template format, including review examples. */
-export function metaComponents(content: TemplateContent): MetaComponent[] {
+/** Components in Meta's create-template format, including review examples. Meta reviews a header picture by its upload handle. */
+export function metaComponents(content: TemplateContent, imageHandle?: string): MetaComponent[] {
   const variables = templateVariables(content.body);
   const components: MetaComponent[] = [];
-  if (content.header.trim()) components.push({ type: "HEADER", format: "TEXT", text: content.header.trim() });
+  if (content.headerImage) components.push({ type: "HEADER", format: "IMAGE", ...(imageHandle ? { example: { header_handle: [imageHandle] } } : {}) });
+  else if (content.header.trim()) components.push({ type: "HEADER", format: "TEXT", text: content.header.trim() });
   components.push({ type: "BODY", text: content.body.trim(), ...(variables.length ? { example: { body_text: [variables.map(n => content.examples[n - 1].trim())] } } : {}) });
   if (content.footer.trim()) components.push({ type: "FOOTER", text: content.footer.trim() });
   if (content.buttons.length)
@@ -135,6 +142,7 @@ export function templateContentFrom(row: Record<string, unknown>): TemplateConte
     category: row.category === "marketing" ? "marketing" : "utility",
     language: str(row.language) || "en",
     header: str(row.header) || (String(component("HEADER")?.format ?? "TEXT").toUpperCase() === "TEXT" ? str(component("HEADER")?.text) : ""),
+    headerImage: headerImagePattern.test(str(row.headerImage)) ? str(row.headerImage) : "",
     body: str(row.body),
     footer: str(row.footer) || str(component("FOOTER")?.text),
     buttons: buttons.map(button => button.type === "URL" ? { type: "URL", text: button.text, url: str(button.url) } : button.type === "PHONE_NUMBER" ? { type: "PHONE_NUMBER", text: button.text, phoneNumber: str(button.phoneNumber) } : { type: "QUICK_REPLY", text: button.text }),

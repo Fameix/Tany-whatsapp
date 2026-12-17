@@ -13,6 +13,10 @@ export const vendorTemplatePrefix = (product: ProductTestProduct) => `${product}
 export const isVendorTemplateOf = (product: ProductTestProduct, name: string) =>
   name.startsWith(vendorTemplatePrefix(product)) && name.length > vendorTemplatePrefix(product).length;
 
+/** Whether the name belongs to any product's vendor templates. */
+export const isAnyVendorTemplate = (name: string) =>
+  (Object.keys(vendorStarters) as ProductTestProduct[]).some(product => isVendorTemplateOf(product, name));
+
 /** Rules on top of Meta's. Offers share the number that sends sign-in codes, so a vendor needs an easy way out that isn't blocking it. */
 export function vendorTemplateIssues(product: ProductTestProduct, content: Pick<TemplateContent, "name" | "category" | "buttons">): TemplateIssue[] {
   const issues: TemplateIssue[] = [];
@@ -29,14 +33,18 @@ const starter = (key: string, title: string, purpose: string, body: string, exam
 const offer = (key: string, title: string, purpose: string, body: string, examples: string[], [text, url]: [string, string]): StarterTemplate =>
   ({ key, name: key, title, purpose, category: "marketing", body, examples, buttons: [{ type: "URL", text, url }, { type: "QUICK_REPLY", text: stopOffersLabel }] });
 
+const withPicture = (picture: string, template: StarterTemplate): StarterTemplate => ({ ...template, picture });
+/** Says only what is true for every new restaurant, on any plan. Source: docs/banners/eats-welcome.html. */
+const eatsWelcomePicture = "/vendor-templates/eats-welcome.jpg";
+
 /** TanyEats account messages. Meta reviews the wording: a fact about the vendor's account is Utility, while anything
  * persuasive ("renew now", "upgrade", a discount) is Marketing, and mislabelling it repeatedly restricts the account.
  * Plan facts come from tany.in and the main app (lib/plans, lib/billing/state): update them together. */
 const eatsAccount: StarterTemplate[] = [
-  starter("eats_welcome_trial", "Welcome: trial started", "Sent when a restaurant goes live on a paid plan's free trial.",
-    "Hi {{1}}, welcome to TanyEats. {{2}} is now live.\n\nYour free trial of the {{3}} plan has started and runs until {{4}}.\n\nNext, add your dishes, opening hours and delivery areas so guests can order.", ["Karthik", "Saravana Mess", "Growth", "16 Jan 2027"], ["Add your menu", "/menu"]),
-  starter("eats_welcome_free", "Welcome: free plan", "Sent when a restaurant goes live on the free plan.",
-    "Hi {{1}}, welcome to TanyEats. {{2}} is now live on the Free plan.\n\nYou can list up to 50 menu items, and the plan does not expire.\n\nNext, add your dishes, opening hours and delivery areas so guests can order.", ["Karthik", "Saravana Mess"], ["Add your menu", "/menu"]),
+  withPicture(eatsWelcomePicture, starter("eats_welcome_trial", "Welcome: trial started", "Sent when a restaurant goes live on a paid plan's free trial.",
+    "Hi {{1}}, welcome to TanyEats 🎉\n\n{{2}} is now live.\n\nYour free trial of the {{3}} plan has started and runs until {{4}}.\n\nNext, add your dishes, opening hours and delivery areas so guests can order.", ["Karthik", "Saravana Mess", "Growth", "16 Jan 2027"], ["Add your menu", "/menu"])),
+  withPicture(eatsWelcomePicture, starter("eats_welcome_free", "Welcome: free plan", "Sent when a restaurant goes live on the free plan.",
+    "Hi {{1}}, welcome to TanyEats 🎉\n\n{{2}} is now live on the Free plan.\n\nYou can list up to 50 menu items, and the plan does not expire.\n\nNext, add your dishes, opening hours and delivery areas so guests can order.", ["Karthik", "Saravana Mess"], ["Add your menu", "/menu"])),
   starter("eats_setup_pending", "Finish setting up", "Sent when a restaurant is live but has no dishes yet.",
     "Hi {{1}}, to finish setting up {{2}}, you need to add at least one dish to your menu.\n\nGuests can't order until your menu has dishes.", ["Karthik", "Saravana Mess"], ["Add your menu", "/menu"]),
   starter("eats_trial_ending_charge", "Trial ending: will be charged", "Sent before the trial ends, when a payment method is saved.",

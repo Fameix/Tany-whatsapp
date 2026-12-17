@@ -17,15 +17,16 @@ const scope = (businessId: string) => async (): Promise<TemplateScope> => {
   return {
     ownerId: platformBusiness.id, path: `/business/${encodeURIComponent(businessId)}/vendor-templates`, product,
     includes: name => isVendorTemplateOf(product, name),
+    pictures: true,
     check: content => vendorTemplateIssues(product, content)[0]?.message,
   };
 };
 
-export async function copyVendorStarter(businessId: string, starterKey: string): Promise<TemplateActionResult> {
-  return withScope(scope(businessId), owner => copyStarter(owner, vendorStarters[workspaceProductFor(businessId)!].find(item => item.key === starterKey)));
+export async function copyVendorStarter(businessId: string, starterKey: string, form?: FormData): Promise<TemplateActionResult> {
+  return withScope(scope(businessId), owner => copyStarter(owner, vendorStarters[workspaceProductFor(businessId)!].find(item => item.key === starterKey), form?.get("picture")));
 }
-export async function saveVendorTemplate(businessId: string, id: string | null, input: unknown): Promise<TemplateActionResult> {
-  return withScope(scope(businessId), owner => save(owner, id, input));
+export async function saveVendorTemplate(businessId: string, id: string | null, input: unknown, form?: FormData): Promise<TemplateActionResult> {
+  return withScope(scope(businessId), owner => save(owner, id, input, form?.get("picture")));
 }
 export async function submitVendorTemplate(businessId: string, id: string): Promise<TemplateActionResult> {
   return withScope(scope(businessId), owner => submit(owner, id));

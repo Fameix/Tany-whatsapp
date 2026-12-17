@@ -2,7 +2,8 @@ import "server-only";
 import { runtimeRepositoryFor } from "@/lib/data/repository";
 import { accountAccessToken } from "@/lib/whatsapp/credentials";
 import { metaComponents, statusFromMeta, validateTemplate, type TemplateCategory } from "./model";
-import { createAuthenticationTemplate, getBusinessTemplate, updateBusinessTemplate, type BusinessTemplate } from "./repository";
+import { resumableUpload } from "@/lib/whatsapp/resumable-upload";
+import { createAuthenticationTemplate, getBusinessTemplate, templateHeaderImage, updateBusinessTemplate, type BusinessTemplate } from "./repository";
 
 export class TemplateSubmissionError extends Error {
   constructor(public code: "NOT_CONNECTED" | "INVALID" | "NOT_SUBMITTABLE" | "META_REJECTED_REQUEST" | "META_UNAVAILABLE" | "NOT_FOUND", message: string) {
@@ -45,6 +46,21 @@ const metaCategory = (value: unknown): TemplateCategory | undefined => {
   return category === "utility" || category === "marketing" || category === "authentication" ? category : undefined;
 };
 
+/** Meta's handle for this template's picture, for review. Handles are short-lived, so each submission uploads again. */
+async function uploadHeaderImage(businessId: string, id: string, token: string) {
+  const image = await templateHeaderImage(businessId, id);
+  if (!image) throw new TemplateSubmissionError("INVALID", "The header picture is missing. Choose it again and save.");
+  const handle = await resumableUpload(image.bytes, image.type, async (path, init) => {
+    const response = await fetch(`https://graph.facebook.com/${graphVersion()}/${path}`, { ...init, headers: { Authorization: `${init.body ? "OAuth" : "Bearer"} ${token}`, ...init.headers } });
+    const payload = await response.json().catch(() => null) as { id?: string; h?: string; error?: { code?: number } } | null;
+    if (response.ok && payload) return payload;
+    console.error("[TEMPLATE_IMAGE_UPLOAD_FAILED]", { status: response.status, code: payload?.error?.code });
+    return {};
+  });
+  if (!handle) throw new TemplateSubmissionError("META_UNAVAILABLE", "Meta didn't accept the header picture. Try again.");
+  return handle;
+}
+
 /** Submits a draft (or resubmits a rejected template) for Meta review. */
 export async function submitTemplateToMeta(businessId: string, id: string): Promise<BusinessTemplate> {
   const template = await getBusinessTemplate(businessId, id);
@@ -54,7 +70,7 @@ export async function submitTemplateToMeta(businessId: string, id: string): Prom
   const issues = validateTemplate(template);
   if (issues.length) throw new TemplateSubmissionError("INVALID", issues[0].message);
   const { wabaId, token } = await metaAccount(businessId);
-  const components = metaComponents(template);
+  const components = metaComponents(template, template.headerImage ? await uploadHeaderImage(businessId, id, token) : undefined);
   const result = template.metaTemplateId
     // A template Meta already knows (rejected) is edited in place rather than recreated.
     ? await graph<{ success?: boolean }>(encodeURIComponent(template.metaTemplateId), token, { method: "POST", body: { category: template.category.toUpperCase(), components } })

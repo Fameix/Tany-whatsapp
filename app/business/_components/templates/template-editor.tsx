@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, LoaderCircle, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ImagePlus, LoaderCircle, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { limits, nextVariable, templateLanguages, templateVariables, validateTemplate, type TemplateButton, type TemplateContent, type TemplateStatus } from "@/lib/templates/model";
+import { headerImagePath, limits, nextVariable, templateLanguages, templateVariables, validateTemplate, type TemplateButton, type TemplateContent, type TemplateStatus } from "@/lib/templates/model";
 import type { ProductTestProduct } from "@/lib/admin/product-test-tenants";
 import { vendorTemplateIssues } from "@/lib/templates/vendor-templates";
 import { deleteTemplate, refreshTemplate, saveTemplate, submitTemplate } from "./actions";
@@ -34,8 +34,24 @@ function Counter({ value, max }: { value: number; max: number }) {
   return <span className={cn("text-[11px] tabular-nums", value > max ? "text-primary" : "text-muted-foreground")}>{value}/{max}</span>;
 }
 
-const shopActions = { save: saveTemplate, submit: submitTemplate, refresh: refreshTemplate, remove: deleteTemplate };
-const vendorActions = { save: saveVendorTemplate, submit: submitVendorTemplate, refresh: refreshVendorTemplate, remove: deleteVendorTemplate };
+/** Shrinks a picture to the size WhatsApp shows, so it stays small enough to save and quick to open. */
+async function shrinkPicture(file: File): Promise<Blob> {
+  const source = await createImageBitmap(file);
+  const scale = Math.min(1, 1200 / source.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(source.width * scale);
+  canvas.height = Math.round(source.height * scale);
+  const context = canvas.getContext("2d")!;
+  // JPEG has no transparency: without this, see-through areas turn black.
+  context.fillStyle = "white";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  source.close();
+  return new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error("PICTURE"))), "image/jpeg", 0.9));
+}
+
+const shopActions = { submit: submitTemplate, refresh: refreshTemplate, remove: deleteTemplate };
+const vendorActions = { submit: submitVendorTemplate, refresh: refreshVendorTemplate, remove: deleteVendorTemplate };
 
 /** `vendorProduct` edits a message Tany sends to that product's vendors, instead of one a shop sends to its customers. */
 export function TemplateEditor({ businessId, root, template, connected, localStaging = false, vendorProduct }: { businessId: string; root: string; template: EditorTemplate; connected: boolean; localStaging?: boolean; vendorProduct?: ProductTestProduct }) {
@@ -43,6 +59,10 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
   const reader = vendorProduct ? "Vendor" : "Customer";
   const router = useRouter();
   const [content, setContent] = useState(template.content);
+  const [picture, setPicture] = useState<{ file: Blob; url: string } | null>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (picture) URL.revokeObjectURL(picture.url); }, [picture]);
+  const pictureUrl = picture?.url ?? (content.headerImage ? headerImagePath(content.headerImage) : undefined);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<"save" | "submit" | "refresh" | "delete" | null>(null);
@@ -50,14 +70,24 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
   const editable = template.status === "draft" || template.status === "rejected";
   const lockedIdentity = !!template.metaTemplateId;
   const variables = templateVariables(content.body);
-  const issues = [...(vendorProduct ? vendorTemplateIssues(vendorProduct, content) : []), ...validateTemplate(content)];
-  const dirty = JSON.stringify(content) !== JSON.stringify(template.content);
+  const issues = [...(vendorProduct ? vendorTemplateIssues(vendorProduct, content) : []), ...validateTemplate(content),
+    ...(picture && content.header.trim() ? [{ field: "header" as const, message: "Use a picture or header text, not both." }] : [])];
+  const dirty = !!picture || JSON.stringify(content) !== JSON.stringify(template.content);
 
   const update = (patch: Partial<TemplateContent>) => setContent(current => {
     const next = { ...current, ...patch };
     const count = templateVariables(next.body).length;
     return { ...next, examples: Array.from({ length: count }, (_, i) => next.examples[i] ?? "") };
   });
+  const choosePicture = async (file: File | undefined) => {
+    if (!file) return;
+    setMessage(null);
+    try {
+      const small = await shrinkPicture(file);
+      setPicture({ file: small, url: URL.createObjectURL(small) });
+    } catch { setMessage({ tone: "error", text: "This picture couldn't be read. Try another JPG or PNG." }); }
+  };
+  const removePicture = () => { setPicture(null); update({ headerImage: "" }); };
   const setButton = (index: number, button: TemplateButton) => update({ buttons: content.buttons.map((b, i) => (i === index ? button : b)) });
   const addVariable = () => {
     const token = `{{${nextVariable(content.body)}}}`;
@@ -84,17 +114,24 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
         return;
       }
       // Submitting always saves the latest edits first.
-      const saved = editable && (dirty || !template.id) ? await actions.save(businessId, template.id, content) : { ok: true as const, id: template.id! };
-      if (!saved.ok) { setMessage({ tone: "error", text: saved.message }); return; }
+      const form = new FormData();
+      if (picture) form.set("picture", picture.file);
+      const saved = editable && (dirty || !template.id) ? await (vendorProduct ? saveVendorTemplate(businessId, template.id, content, form) : saveTemplate(businessId, template.id, content)) : null;
+      if (saved && !saved.ok) { setMessage({ tone: "error", text: saved.message }); return; }
+      const id = saved?.id ?? template.id!;
+      if (saved) {
+        setPicture(null);
+        setContent(current => ({ ...current, headerImage: saved.headerImage ?? "" }));
+      }
       if (kind === "save") {
-        setMessage({ tone: "ok", text: saved.message ?? "Draft saved." });
-        if (!template.id) router.replace(`${root}/${encodeURIComponent(saved.id)}`);
+        setMessage({ tone: "ok", text: saved?.message ?? "Draft saved." });
+        if (!template.id) router.replace(`${root}/${encodeURIComponent(id)}`);
         else router.refresh();
         return;
       }
-      const submitted = await actions.submit(businessId, saved.id);
+      const submitted = await actions.submit(businessId, id);
       setMessage(submitted.ok ? { tone: "ok", text: submitted.message ?? "Submitted." } : { tone: "error", text: submitted.message });
-      if (!template.id) router.replace(`${root}/${encodeURIComponent(saved.id)}`);
+      if (!template.id) router.replace(`${root}/${encodeURIComponent(id)}`);
       else router.refresh();
     } finally { setBusy(null); }
   });
@@ -165,11 +202,20 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
           </div>
           <p className="-mt-4 text-[11px] text-muted-foreground">{vendorProduct ? content.category === "utility" ? "Utility: facts about the vendor's account or orders. Wording that persuades, such as \"upgrade\" or a discount, is Marketing." : "Marketing: offers and news, only for vendors who agreed to them. Needs a \"Stop offers\" button." : content.category === "utility" ? "Utility: updates a customer expects, like order, payment or appointment confirmations." : "Marketing: offers, announcements and follow-ups. Customers can opt out."}</p>
 
-          <Section title="Header" optional>
-            <div className="flex items-center gap-2">
+          <Section title="Header" optional description={vendorProduct && "A picture or a short title. Pictures look best at 1200 × 628 pixels."}>
+            {vendorProduct && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input ref={pictureInput} type="file" accept="image/jpeg,image/png" className="sr-only" tabIndex={-1} aria-label="Choose header picture" onChange={e => { void choosePicture(e.target.files?.[0]); e.target.value = ""; }} />
+                {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an already sized picture */}
+                {pictureUrl && <img src={pictureUrl} alt="Header picture" className="aspect-[1.91] h-14 rounded-md border object-cover" />}
+                <Button type="button" variant="outline" size="sm" onClick={() => pictureInput.current?.click()}><ImagePlus className="size-3.5" aria-hidden="true" />{pictureUrl ? "Change picture" : "Add picture"}</Button>
+                {pictureUrl && <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={removePicture}>Remove</Button>}
+              </div>
+            )}
+            {(!pictureUrl || content.header) && <div className="flex items-center gap-2">
               <Input value={content.header} maxLength={limits.header + 10} placeholder="e.g. Order update" onChange={e => update({ header: e.target.value })} />
               <Counter value={content.header.length} max={limits.header} />
-            </div>
+            </div>}
           </Section>
 
           <Section title="Body" description={`Use {{1}}, {{2}} … for details that change per ${reader.toLowerCase()}.`}>
@@ -233,7 +279,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
 
         <aside className="flex flex-col gap-2 lg:sticky lg:top-6 lg:self-start">
           <p className="text-xs font-medium text-muted-foreground">Preview</p>
-          <TemplatePreview header={content.header} body={content.body} footer={content.footer} buttons={content.buttons} examples={content.examples} className="min-h-40" />
+          <TemplatePreview image={pictureUrl} header={content.header} body={content.body} footer={content.footer} buttons={content.buttons} examples={content.examples} className="min-h-40" />
           <p className="text-[11px] leading-4 text-muted-foreground">Highlighted text shows your example values. {reader}s see the real details you send.</p>
         </aside>
       </div>

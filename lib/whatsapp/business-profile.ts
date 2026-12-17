@@ -1,6 +1,7 @@
 import "server-only";
 import { runtimeRepositoryFor } from "@/lib/data/repository";
 import { accountAccessToken } from "@/lib/whatsapp/credentials";
+import { metaAppId, resumableUpload } from "@/lib/whatsapp/resumable-upload";
 import {
   displayNameStatus, profileVerticals, qualityRating, validatePicture, validateProfile,
   type BusinessProfile, type DisplayName, type EditableProfile, type ProfileDiagnostics, type ProfileVertical,
@@ -102,18 +103,13 @@ export async function updateBusinessProfile(businessId: string, input: EditableP
 export async function updateProfilePicture(businessId: string, bytes: Uint8Array, type: string, dependencies: Dependencies = {}) {
   const problem = validatePicture(bytes, type);
   if (problem) throw new BusinessProfileError("INVALID", problem);
-  const appId = (process.env.META_APP_ID || process.env.NEXT_PUBLIC_META_APP_ID || "").trim();
-  if (!/^\d{5,30}$/.test(appId)) throw new BusinessProfileError("META_UNAVAILABLE", "Profile pictures can't be updated in this environment.");
+  if (!metaAppId()) throw new BusinessProfileError("META_UNAVAILABLE", "Profile pictures can't be updated in this environment.");
   const { phoneNumberId, token } = await profileAccount(businessId);
   const fetcher = dependencies.fetcher ?? fetch;
-  const session = await graph<{ id?: string }>(fetcher, `${graphRoot()}/${appId}/uploads?file_length=${bytes.length}&file_type=${encodeURIComponent(type)}`, token, { method: "POST" });
-  if (!session.id || !/^upload:[\w=?&.-]+$/.test(session.id)) throw new BusinessProfileError("META_UNAVAILABLE", "Meta didn't start the upload. Try again.");
-  const uploaded = await graph<{ h?: string }>(fetcher, `${graphRoot()}/${session.id}`, token, {
-    method: "POST", authorization: `OAuth ${token}`, headers: { file_offset: "0", "Content-Type": type }, body: bytes as BodyInit,
-  });
-  if (!uploaded.h) throw new BusinessProfileError("META_UNAVAILABLE", "Meta didn't accept the image. Try again.");
+  const handle = await resumableUpload(bytes, type, (path, init) => graph(fetcher, `${graphRoot()}/${path}`, token, { ...init, ...(init.body ? { authorization: `OAuth ${token}` } : {}) }));
+  if (!handle) throw new BusinessProfileError("META_UNAVAILABLE", "Meta didn't accept the image. Try again.");
   await graph(fetcher, `${graphRoot()}/${phoneNumberId}/whatsapp_business_profile`, token, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", profile_picture_handle: uploaded.h }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", profile_picture_handle: handle }),
   });
   return getBusinessProfile(businessId, dependencies);
 }

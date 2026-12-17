@@ -69,7 +69,7 @@ vendors. All products share the Tany sender's WhatsApp account, so the template 
 vendor's account or orders; Meta treats persuasive wording as Marketing and restricts accounts that mislabel it.
 Marketing needs a "Stop offers" button, because offers share the number that sends sign-in codes. Do not send any
 until vendors' consent is recorded and that button is handled. Keep a shop's customer details out of them.
-Approving a template sends nothing; there is no sending endpoint for them yet. The product's **Templates** page is
+Approving a template sends nothing: Tany's main app sends Utility ones through the `vendor-message` endpoint. The product's **Templates** page is
 different: it belongs to that product's test shop and its customers.
 
 **WhatsApp token expiry:** Connect WhatsApp uses the configuration "Tany WhatsApp Embedded Signup"
