@@ -389,6 +389,14 @@ export class PostgresMessagingRepository {
       on conflict (meta_message_id) do nothing`);
   }
 
+  /** A template Tany sent a vendor. The values put into it are not kept. */
+  async storeVendorMessage(businessId: string, input: { messageId: string; phone: string; template: string }) {
+    const business = await this.businessRow(businessId);
+    await postgresDb().execute(sql`insert into whatsapp_messages (messaging_business_id, meta_message_id, direction, type, body, payload, processing_status, delivery_status, processed_at, updated_at)
+      values (${business.id}, ${input.messageId}, 'outgoing', 'template', ${`Vendor message (${input.template})`}, ${JSON.stringify({ customerPhone: input.phone, purpose: "vendor_message", template: input.template })}::jsonb, 'processed', 'sent', now(), now())
+      on conflict (meta_message_id) do nothing`);
+  }
+
   /** Phase 3 message state: the row is both the idempotency record and lease. */
   async claimRuntimeIncomingMessage(row: TenantRow & { messageId: string; token: string; leaseUntil: Date }) {
     const business = await this.businessRow(row.businessId);

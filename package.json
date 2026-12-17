@@ -32,6 +32,7 @@
     "dev:admin-session": "node scripts/create-local-admin-session.cjs",
     "admin:online-link": "node scripts/create-online-admin-link.cjs",
     "test:tany-sender": "node scripts/test-tany-sender.cjs",
+    "test:vendor-message": "node scripts/test-vendor-message.cjs",
     "test:vendor-templates": "node --import tsx --conditions=react-server scripts/test-vendor-templates.cjs",
     "test:admin-sign-in": "node scripts/test-admin-sign-in.cjs",
     "dev:vinext": "vite dev --port 3001",

@@ -13,6 +13,10 @@ export const vendorTemplatePrefix = (product: ProductTestProduct) => `${product}
 export const isVendorTemplateOf = (product: ProductTestProduct, name: string) =>
   name.startsWith(vendorTemplatePrefix(product)) && name.length > vendorTemplatePrefix(product).length;
 
+/** Whether the name belongs to any product's vendor templates. */
+export const isAnyVendorTemplate = (name: string) =>
+  (Object.keys(vendorStarters) as ProductTestProduct[]).some(product => isVendorTemplateOf(product, name));
+
 /** Rules on top of Meta's. Offers share the number that sends sign-in codes, so a vendor needs an easy way out that isn't blocking it. */
 export function vendorTemplateIssues(product: ProductTestProduct, content: Pick<TemplateContent, "name" | "category" | "buttons">): TemplateIssue[] {
   const issues: TemplateIssue[] = [];
