@@ -99,6 +99,8 @@ function businessNavigation(business: AdminBusiness, product: ActiveTanyVertical
       { label: "Automations", href: `${root}/automations`, icon: Workflow },
       { label: "Campaigns", href: `${root}/campaigns`, icon: Megaphone },
       { label: "Templates", href: `${root}/templates`, icon: FileText, nested: true },
+      // What Tany sends this product's vendors, from Tany's own number. Super Admin's product workspace only.
+      ...(root.startsWith("/admin/products/") ? [{ label: "Vendor templates", href: `${root}/vendor-templates`, icon: Store, nested: true }] : []),
     ],
     modules: workspaceProductModules(product).map(({ section, label }) => ({
       label, href: root + "/" + section, icon: workspaceIcons[section],
@@ -248,7 +250,7 @@ function Breadcrumb({ business, product, businessProduct, workspaceRoot }: { bus
   const root = links[0].href;
   const current =
     links.find((entry) => entry.href === pathname)?.label ??
-    (business ? businessPageLabels[pathname.slice(root.length + 1)] ?? (pathname.startsWith(`${root}/templates/`) ? "Template" : undefined) : undefined) ??
+    (business ? businessPageLabels[pathname.slice(root.length + 1)] ?? (/^\/(vendor-)?templates\//.test(pathname.slice(root.length)) ? "Template" : undefined) : undefined) ??
     (pathname.endsWith("/new") ? "New business" : undefined) ??
     (!business ? links.find((entry) => entry.nested && pathname.startsWith(`${entry.href}/`))?.label : undefined) ??
     (business ? "Workspace" : "Business profile");

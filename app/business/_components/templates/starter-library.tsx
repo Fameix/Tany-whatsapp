@@ -7,16 +7,17 @@ import { Button } from "@/components/ui/button";
 import { templateVariables } from "@/lib/templates/model";
 import type { StarterTemplate } from "@/lib/templates/starters";
 import { copyStarterTemplate } from "./actions";
+import { copyVendorStarter } from "./vendor-actions";
 import { CategoryBadge, TemplatePreview } from "./template-preview";
 
-function StarterCard({ starter, businessId, root }: { starter: StarterTemplate; businessId: string; root: string }) {
+function StarterCard({ starter, businessId, root, vendor }: { starter: StarterTemplate; businessId: string; root: string; vendor: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const variables = templateVariables(starter.body);
   const use = () => startTransition(async () => {
     setError("");
-    const result = await copyStarterTemplate(businessId, starter.key);
+    const result = await (vendor ? copyVendorStarter : copyStarterTemplate)(businessId, starter.key);
     if (result.ok) router.push(`${root}/${encodeURIComponent(result.id)}`);
     else setError(result.message);
   });
@@ -46,7 +47,7 @@ function StarterCard({ starter, businessId, root }: { starter: StarterTemplate; 
   );
 }
 
-export function StarterLibrary({ starters, businessId, root, productLabel }: { starters: StarterTemplate[]; businessId: string; root: string; productLabel: string }) {
+export function StarterLibrary({ starters, businessId, root, productLabel, vendor = false }: { starters: StarterTemplate[]; businessId: string; root: string; productLabel: string; vendor?: boolean }) {
   if (!starters.length)
     return <p className="rounded-xl bg-card px-6 py-10 text-center text-sm text-muted-foreground shadow-[0_0_0_1px_rgb(9_9_11/0.06)]">Starter templates for {productLabel} are coming soon. You can still create a template from scratch.</p>;
   const featured = starters.filter(starter => starter.featured);
@@ -55,14 +56,14 @@ export function StarterLibrary({ starters, businessId, root, productLabel }: { s
     ...(["utility", "marketing"] as const).map(category => ({
       id: category,
       title: category === "utility" ? "Utility" : "Marketing",
-      description: category === "utility" ? "Order, payment and appointment updates" : "Offers, follow-ups and feedback",
+      description: category === "utility" ? vendor ? "Updates a vendor expects" : "Order, payment and appointment updates" : "Offers, follow-ups and feedback",
       items: starters.filter(starter => starter.category === category && !starter.featured),
     })),
   ].filter(group => group.items.length);
   return (
     <div className="flex flex-col gap-8">
       <p className="rounded-lg bg-muted/60 px-4 py-3 text-xs leading-5 text-muted-foreground">
-        Starter templates are ready-made drafts for {productLabel}. Using one creates a draft for your business that you can edit and then submit to Meta. Templates can only be sent after Meta approves them.
+        Starter templates are ready-made drafts for {productLabel}{vendor && " vendors"}. Using one creates a draft{!vendor && " for your business"} that you can edit and then submit to Meta. Templates can only be sent after Meta approves them.
       </p>
       {groups.map(group => (
         <section key={group.id} aria-labelledby={`starters-${group.id}`} className="flex flex-col gap-4">
@@ -71,7 +72,7 @@ export function StarterLibrary({ starters, businessId, root, productLabel }: { s
             <span className="text-xs text-muted-foreground">{group.description} · {group.items.length}</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {group.items.map(starter => <StarterCard key={starter.key} starter={starter} businessId={businessId} root={root} />)}
+            {group.items.map(starter => <StarterCard key={starter.key} starter={starter} businessId={businessId} root={root} vendor={vendor} />)}
           </div>
         </section>
       ))}

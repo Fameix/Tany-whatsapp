@@ -1,0 +1,28 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+// Vendor templates: starters, product naming and the service-messages-only rule. No database or network.
+const assert = require("node:assert/strict");
+async function main() {
+  const model = await import("../lib/templates/model.ts");
+  const { vendorStarters, vendorTemplateIssues, isVendorTemplateOf, newVendorTemplate } = await import("../lib/templates/vendor-templates.ts");
+  const products = ["retail", "eats", "motos"];
+  const names = new Set();
+  for (const product of products) {
+    assert.ok(vendorStarters[product].length, `${product} has starters`);
+    for (const starter of vendorStarters[product]) {
+      assert.ok(!names.has(starter.name), starter.name); names.add(starter.name);
+      const content = { ...model.emptyTemplate(), ...starter };
+      assert.deepEqual([...model.validateTemplate(content), ...vendorTemplateIssues(product, content)], [], `${starter.key} can be submitted as it is`);
+      assert.equal(starter.examples.length, model.templateVariables(starter.body).length);
+      assert.ok(model.isSendableWithBodyParameters(model.metaComponents(content)));
+      assert.doesNotMatch(starter.body, /customer|phone|address/i, "a shop's customer details stay out of Tany's messages");
+      for (const other of products) assert.equal(isVendorTemplateOf(other, starter.name), other === product);
+    }
+  }
+  const issue = (name, category = "utility") => vendorTemplateIssues("retail", { name, category }).map(item => item.field);
+  assert.deepEqual(issue("retail_new_order"), []);
+  for (const name of ["eats_new_order", "retail", "retail_", "new_order", "tany_login_code"]) assert.deepEqual(issue(name), ["name"], name);
+  assert.deepEqual(issue("retail_offer", "marketing"), ["category"]);
+  assert.equal(newVendorTemplate("motos").name, "motos_");
+  console.log("PASS vendor templates");
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
