@@ -65,8 +65,10 @@ automation or product report includes it. Connecting the number creates the reco
 
 **Vendor templates:** Super Admin → a live product → **Vendor templates** manages what Tany sends that product's
 vendors. All products share the Tany sender's WhatsApp account, so the template name starts with the product
-(`retail_new_order`) and that prefix decides which product page shows it. They are Utility only: complaints about
-marketing would put sign-in codes, which use the same number, at risk. Keep a shop's customer details out of them.
+(`retail_new_order`) and that prefix decides which product page shows it. Utility is for facts about a
+vendor's account or orders; Meta treats persuasive wording as Marketing and restricts accounts that mislabel it.
+Marketing needs a "Stop offers" button, because offers share the number that sends sign-in codes. Do not send any
+until vendors' consent is recorded and that button is handled. Keep a shop's customer details out of them.
 Approving a template sends nothing; there is no sending endpoint for them yet. The product's **Templates** page is
 different: it belongs to that product's test shop and its customers.
 

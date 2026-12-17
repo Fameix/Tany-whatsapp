@@ -152,7 +152,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
               Category
               <select className={fieldClass} value={content.category} onChange={e => update({ category: e.target.value === "marketing" ? "marketing" : "utility" })}>
                 <option value="utility">Utility</option>
-                {(!vendorProduct || content.category === "marketing") && <option value="marketing">Marketing</option>}
+                <option value="marketing">Marketing</option>
                 {!vendorProduct && <option value="authentication" disabled>Authentication (coming soon)</option>}
               </select>
             </label>
@@ -163,7 +163,7 @@ export function TemplateEditor({ businessId, root, template, connected, localSta
               </select>
             </label>
           </div>
-          <p className="-mt-4 text-[11px] text-muted-foreground">{vendorProduct ? "Utility: service updates a vendor expects. Tany's number sends no marketing, because sign-in codes depend on it." : content.category === "utility" ? "Utility: updates a customer expects, like order, payment or appointment confirmations." : "Marketing: offers, announcements and follow-ups. Customers can opt out."}</p>
+          <p className="-mt-4 text-[11px] text-muted-foreground">{vendorProduct ? content.category === "utility" ? "Utility: facts about the vendor's account or orders. Wording that persuades, such as \"upgrade\" or a discount, is Marketing." : "Marketing: offers and news, only for vendors who agreed to them. Needs a \"Stop offers\" button." : content.category === "utility" ? "Utility: updates a customer expects, like order, payment or appointment confirmations." : "Marketing: offers, announcements and follow-ups. Customers can opt out."}</p>
 
           <Section title="Header" optional>
             <div className="flex items-center gap-2">
