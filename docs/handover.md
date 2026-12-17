@@ -57,6 +57,12 @@ One-time Meta app settings for Connect WhatsApp on localhost (Meta app "Tany WA"
 `https://localhost:3000`). Checked 2026-12-16: App Domains is **empty**; the JavaScript SDK list cannot be read
 through the API (to confirm in the Meta dashboard).
 
+**WhatsApp token expiry:** Connect WhatsApp uses the configuration "Tany WhatsApp Embedded Signup"
+(`1550663447108336`), whose token never expires. Nothing renews stored tokens, so do not switch to an expiring
+configuration. A number connected with an earlier configuration keeps its old token until it is disconnected and
+connected again; the `[EMBEDDED_SIGNUP] TOKEN_SCOPES` log line then shows `expires: "never"`. The configuration ID
+is built into the Worker, so a change needs a build and deploy.
+
 ## Data the local setup relies on (shared staging database, not in the repo)
 
 - Test Retail: active, WhatsApp number connected, approved Authentication template `tany_login_code`.

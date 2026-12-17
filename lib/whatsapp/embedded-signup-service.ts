@@ -19,7 +19,9 @@ export type EmbeddedSignupDependencies = {
   appId?: string;
 };
 /** Safe projection of Meta's debug_token response for an Embedded Signup business token. */
-export type EmbeddedSignupTokenInfo = { appId: string; isValid: boolean; type: string; scopes: string[]; wabaIds: string[] };
+export type EmbeddedSignupTokenInfo = { appId: string; isValid: boolean; type: string; scopes: string[]; wabaIds: string[];
+  /** Unix seconds; 0 = never expires; null = Meta did not say. */
+  expiresAt?: number | null };
 
 /** Masks long numeric IDs to their last four digits so diagnostics never carry full Meta IDs. */
 const maskIds = (value: string) => value.replace(/\d{6,}/g, (id) => `…${id.slice(-4)}`);
@@ -69,6 +71,7 @@ async function debugToken(token: string): Promise<EmbeddedSignupTokenInfo> {
     isValid: data.is_valid === true,
     type: typeof data.type === "string" ? data.type : "",
     scopes: Array.isArray(data.scopes) ? data.scopes.filter((scope): scope is string => typeof scope === "string") : [],
+    expiresAt: typeof data.expires_at === "number" ? data.expires_at : null,
     wabaIds: Array.isArray(management?.target_ids) ? management.target_ids.map(numericId).filter(Boolean) : [],
   };
 }
@@ -101,7 +104,7 @@ export async function completeEmbeddedSignup(businessId: string, input: unknown,
   signupLog("CODE_EXCHANGED", { businessId, exchanged: true });
   const tokenInfo = await (dependencies.debugToken ?? debugToken)(token);
   const appId = dependencies.appId ?? metaConfiguration().appId;
-  signupLog("TOKEN_SCOPES", { businessId, appMatches: tokenInfo.appId === appId, valid: tokenInfo.isValid, type: tokenInfo.type, scopes: tokenInfo.scopes, grantedWabas: tokenInfo.wabaIds.map(id => `…${id.slice(-4)}`) });
+  signupLog("TOKEN_SCOPES", { businessId, appMatches: tokenInfo.appId === appId, valid: tokenInfo.isValid, type: tokenInfo.type, scopes: tokenInfo.scopes, expires: tokenInfo.expiresAt === 0 ? "never" : tokenInfo.expiresAt ? new Date(tokenInfo.expiresAt * 1000).toISOString() : "unknown", grantedWabas: tokenInfo.wabaIds.map(id => `…${id.slice(-4)}`) });
   if (!tokenInfo.isValid || !tokenInfo.appId || tokenInfo.appId !== appId)
     throw new SetupError("META_VALIDATION_FAILED", "Meta returned an authorization for a different app. Please restart signup.", 422);
   if (!tokenInfo.scopes.includes("whatsapp_business_management"))
