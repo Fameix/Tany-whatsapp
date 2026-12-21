@@ -184,8 +184,14 @@ const keywordPattern = (keyword: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${e
 const score = (automation: VendorAutomation, text: string) =>
   (patterns[automation.id] ?? []).filter(pattern => pattern.test(text)).length + automation.keywords.filter(k => keywordPattern(k).test(text)).length;
 
+/** The topic rows of the menu, in their order. */
+export const vendorMenuRows = (config: VendorAutoReply) =>
+  config.automations.filter(a => a.enabled && a.inMenu).slice(0, LIMITS.menu).map(a => ({ id: topicId(a.id), title: a.name.slice(0, LIMITS.name), ...(a.hint ? { description: a.hint } : {}) }));
+export const VENDOR_MENU_ID = menuId;
+export const vendorTopicId = topicId;
+
 export function vendorMenu(intro = DEFAULT_WELCOME, config: VendorAutoReply = vendorAutoReplyFrom(null)): MessagingReply {
-  const rows = config.automations.filter(a => a.enabled && a.inMenu).slice(0, LIMITS.menu).map(a => ({ id: topicId(a.id), title: a.name.slice(0, LIMITS.name), ...(a.hint ? { description: a.hint } : {}) }));
+  const rows = vendorMenuRows(config);
   if (!rows.length) return { type: "text", body: intro };
   return listReply({ body: intro, buttonText: "See topics", sections: [{ title: "Tany", rows }] });
 }

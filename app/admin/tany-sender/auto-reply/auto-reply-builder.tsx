@@ -153,7 +153,8 @@ export function AutoReplyBuilder({ target, config, connected }: { target: Builde
           </CardContent>
         </Card>
         <aside className="min-w-0 space-y-3 lg:sticky lg:top-6">
-          <VendorChatPreview key={sample} config={preview} title={name || "Your automation"} sample={sample} />
+          {/* Starts again when the answer is first written, so the opening reply is never an empty bubble. */}
+          <VendorChatPreview key={`${sample}|${automation?.answer.trim() ? "answer" : ""}`} config={preview} title={name || "Your automation"} sample={sample} />
           {automation && <div className="flex flex-wrap gap-1.5">{automation.keywords.map(k => <Badge key={k} variant="secondary">{k}</Badge>)}</div>}
         </aside>
       </div>
