@@ -1,7 +1,9 @@
 import { normalizeIncomingMessage, type IncomingWhatsAppMessage } from "@/lib/messaging/incoming";
 import { platformBusiness } from "@/lib/messaging/platform-business";
 import type { TanyVertical } from "@/lib/messaging/types";
+import { tanyAccount, tanyPayLink } from "@/lib/messaging/tany-account";
 import { vendorAutoReplyFrom, vendorReply } from "@/lib/messaging/vendor-assistant";
+import { accountStep, payLinkReply } from "@/lib/messaging/vendor-account-replies";
 import { sendWhatsAppMessage } from "@/lib/messaging/whatsapp";
 import { claimIncomingMessage, hasStoredReply, markMessageFailed, markMessageProcessed, storeOutgoingMessage } from "@/lib/messaging/services/message-service";
 
@@ -10,7 +12,10 @@ const vertical = platformBusiness.vertical as unknown as TanyVertical;
 /** A vendor may paste a sign-in code; it is never stored. */
 const withoutCodes = (text: string) => text.replace(/(?<!\d)\d{6}(?!\d)/g, "[code]");
 
-/** Answers a message sent to Tany's own number. No shop flow, account linking, automation or customer record. */
+/**
+ * Answers a message sent to Tany's own number. Tany's vendor desk says who the sender is: a vendor's own account
+ * questions are answered from live data, everything else by the editable auto-reply. No customer record is created.
+ */
 export async function answerVendorMessage(business: { id: string; whatsappPhoneNumberId: string; settings?: Record<string, unknown> }, message: IncomingWhatsAppMessage, request?: Request) {
   const { from, id: messageId, type } = message;
   if (!from || !messageId || !type) throw new Error("Incoming message is missing from, id or type");
@@ -24,17 +29,26 @@ export async function answerVendorMessage(business: { id: string; whatsappPhoneN
   }, request);
   if (!claim) return { success: true, skipped: "duplicate_message" };
   try {
-    const reply = vendorReply(input, vendorAutoReplyFrom(business.settings?.vendorAutoReply));
+    let replyType: string = "stored";
+    // A retried webhook whose reply was already sent asks nothing again: no second lookup, no second payment link.
     if (!(await hasStoredReply(messageId, business.id, request))) {
+      const config = vendorAutoReplyFrom(business.settings?.vendorAutoReply);
+      const account = await tanyAccount(from);
+      const step = accountStep(input, account, config);
+      const reply =
+        step?.kind === "pay" ? payLinkReply(await tanyPayLink(from, step.dealerId, step.plan, step.cycle), step.shopName, config)
+        : step?.kind === "reply" ? step.reply
+        : vendorReply(input, config);
       const sent = await sendWhatsAppMessage({ phoneNumberId: business.whatsappPhoneNumberId, to: from, reply });
       await storeOutgoingMessage({
         request, incomingMessageId: messageId, businessId: business.id, vertical, customerPhone: from,
         messageId: sent?.messages?.[0]?.id ?? `reply:${messageId}`, type: reply.type === "text" ? "text" : "interactive",
         text: reply.body, body: reply.body, replyType: reply.type, whatsappTimestamp: null,
       });
+      replyType = reply.type;
     }
     await markMessageProcessed(claim);
-    return { success: true, businessId: business.id, replyType: reply.type };
+    return { success: true, businessId: business.id, replyType };
   } catch (error) {
     await markMessageFailed(claim, error);
     throw error;
