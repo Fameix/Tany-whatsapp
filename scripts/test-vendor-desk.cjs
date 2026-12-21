@@ -139,15 +139,15 @@ async function main() {
   assert.equal(claims.exp, Math.floor(Date.UTC(2026, 11, 21) / 1000) + 60);
 
   // The client: not configured → no call; configured → signed POST with the number in the body only; failures → null.
-  const saved = { url: process.env.TANY_APP_URL, secret: process.env.MESSAGING_SERVICE_SECRET };
+  const saved = { url: process.env.TANY_APP_URL, secret: process.env.TANY_VENDOR_DESK_SECRET };
   delete process.env.TANY_APP_URL;
   let calls = 0;
   assert.equal(await tanyAccount("919999999999", async () => { calls++; return new Response("{}"); }), null);
   assert.equal(calls, 0);
   process.env.TANY_APP_URL = "https://app.tany.in/anything?x=1";
-  process.env.MESSAGING_SERVICE_SECRET = secret;
+  process.env.TANY_VENDOR_DESK_SECRET = secret;
   assert.equal(vendorDeskUrl(), "https://app.tany.in/api/internal/vendor-desk");
-  assert.equal(vendorDeskUrl({ TANY_APP_URL: "http://evil.example", MESSAGING_SERVICE_SECRET: secret }), null);
+  assert.equal(vendorDeskUrl({ TANY_APP_URL: "http://evil.example", TANY_VENDOR_DESK_SECRET: secret }), null);
   let seen;
   const account = await tanyAccount("919999999999", async (url, init) => { seen = { url, init }; return Response.json({ data: owner() }); });
   assert.equal(account.shops[0].name, "Anna Mess");
@@ -164,7 +164,7 @@ async function main() {
   });
   assert.equal(paid.url, "https://rzp.io/i/abc");
   if (saved.url === undefined) delete process.env.TANY_APP_URL; else process.env.TANY_APP_URL = saved.url;
-  if (saved.secret === undefined) delete process.env.MESSAGING_SERVICE_SECRET; else process.env.MESSAGING_SERVICE_SECRET = saved.secret;
+  if (saved.secret === undefined) delete process.env.TANY_VENDOR_DESK_SECRET; else process.env.TANY_VENDOR_DESK_SECRET = saved.secret;
 
   console.log("vendor desk tests passed");
 }
