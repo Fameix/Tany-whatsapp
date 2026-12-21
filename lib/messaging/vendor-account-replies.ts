@@ -249,7 +249,7 @@ export function accountStep(input: Pick<IncomingMessageInput, "type" | "text" | 
 
 /** The answer once Tany has made (or refused) the payment link. */
 export function payLinkReply(link: TanyPayLink | null, shop: string, config: VendorAutoReply): MessagingReply {
-  if (!link) return unreachable(config);
+  if (!link) return answer("I couldn't make the payment link just now. Please choose the plan again in a minute, or pay from Settings → Billing at https://app.tany.in.", config, PAY_BUTTON);
   if (!link.ok) return answer(link.message, config);
   const per = link.cycle === "yearly" ? "a year" : "a month";
   const when = link.firstChargeOn

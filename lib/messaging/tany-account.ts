@@ -34,7 +34,9 @@ export type TanyPayLink =
   | { ok: false; reason: string; message: string };
 
 const AUDIENCE = "tany-vendor-desk-v1";
-const TIMEOUT_MS = 4_000;
+/** Looking up an account is one database read. Making a payment link waits on Razorpay (finding or creating the plan, then the
+ * subscription), which takes a few seconds and longer the first time a plan is used. */
+const TIMEOUT_MS = { account: 4_000, pay: 15_000 } as const;
 const enc = new TextEncoder();
 const b64url = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -62,7 +64,7 @@ export function vendorDeskUrl(env: Record<string, string | undefined> = process.
 
 type Fetch = typeof fetch;
 
-async function ask<T>(request: Record<string, string>, fetcher: Fetch = fetch): Promise<T | null> {
+async function ask<T>(request: Record<string, string> & { action: keyof typeof TIMEOUT_MS }, fetcher: Fetch = fetch): Promise<T | null> {
   const url = vendorDeskUrl();
   if (!url) return null;
   const body = JSON.stringify(request);
@@ -71,7 +73,7 @@ async function ask<T>(request: Record<string, string>, fetcher: Fetch = fetch): 
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await vendorDeskToken(process.env.TANY_VENDOR_DESK_SECRET ?? "", body)}` },
       body,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(TIMEOUT_MS[request.action]),
     });
     if (!response.ok) {
       console.warn(`vendor desk ${request.action}: HTTP ${response.status}`);

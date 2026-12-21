@@ -111,7 +111,8 @@ async function main() {
   valid(link);
   assert.match(payLinkReply({ ok: true, url: "https://rzp.io/i/x", plan: "Growth", cycle: "monthly", amount: 1999, firstChargeOn: null }, "Anna Mess", config).body, /₹1,999 is charged when you confirm/);
   assert.match(payLinkReply({ ok: false, reason: "limited", message: "You asked for several payment links just now." }, "Anna Mess", config).body, /several payment links/);
-  assert.match(payLinkReply(null, "Anna Mess", config).body, /can't open your account/);
+  assert.match(payLinkReply(null, "Anna Mess", config).body, /couldn't make the payment link/);
+  assert.equal(payLinkReply(null, "Anna Mess", config).buttons[0].title, "Pay or change plan");
 
   // Unknown numbers: personal questions get a clear answer, general ones the normal auto-reply.
   assert.match(body(text("what is my plan", { known: false })), /isn't linked to a Tany account/);
