@@ -1,7 +1,7 @@
 import { normalizeIncomingMessage, type IncomingWhatsAppMessage } from "@/lib/messaging/incoming";
 import { platformBusiness } from "@/lib/messaging/platform-business";
 import type { TanyVertical } from "@/lib/messaging/types";
-import { vendorReply } from "@/lib/messaging/vendor-assistant";
+import { vendorAutoReplyFrom, vendorReply } from "@/lib/messaging/vendor-assistant";
 import { sendWhatsAppMessage } from "@/lib/messaging/whatsapp";
 import { claimIncomingMessage, hasStoredReply, markMessageFailed, markMessageProcessed, storeOutgoingMessage } from "@/lib/messaging/services/message-service";
 
@@ -11,7 +11,7 @@ const vertical = platformBusiness.vertical as unknown as TanyVertical;
 const withoutCodes = (text: string) => text.replace(/(?<!\d)\d{6}(?!\d)/g, "[code]");
 
 /** Answers a message sent to Tany's own number. No shop flow, account linking, automation or customer record. */
-export async function answerVendorMessage(business: { id: string; whatsappPhoneNumberId: string }, message: IncomingWhatsAppMessage, request?: Request) {
+export async function answerVendorMessage(business: { id: string; whatsappPhoneNumberId: string; settings?: Record<string, unknown> }, message: IncomingWhatsAppMessage, request?: Request) {
   const { from, id: messageId, type } = message;
   if (!from || !messageId || !type) throw new Error("Incoming message is missing from, id or type");
   // A reaction or a WhatsApp system notice is not a question.
@@ -24,7 +24,7 @@ export async function answerVendorMessage(business: { id: string; whatsappPhoneN
   }, request);
   if (!claim) return { success: true, skipped: "duplicate_message" };
   try {
-    const reply = vendorReply(input);
+    const reply = vendorReply(input, vendorAutoReplyFrom(business.settings?.vendorAutoReply));
     if (!(await hasStoredReply(messageId, business.id, request))) {
       const sent = await sendWhatsAppMessage({ phoneNumberId: business.whatsappPhoneNumberId, to: from, reply });
       await storeOutgoingMessage({

@@ -38,6 +38,23 @@ async function main() {
   assert.equal(vendorReply({ type: "button", text: "More topics", selectionId: "tany_topics" }).type, "list");
   assert.doesNotMatch(JSON.stringify(rows.map(row => vendorReply({ type: "list", text: "", selectionId: row.id }))), /add to cart|checkout|catalog/i);
 
+  // Super Admin's changes (lib/messaging/vendor-assistant.ts): own automations first, built-ins can be reworded or switched off.
+  const { vendorAutoReplyFrom, storedFrom, automationIssues, defaultVendorAutomations } = h.load("lib/messaging/vendor-assistant.ts");
+  assert.deepEqual(storedFrom(vendorAutoReplyFrom(null)), { automations: [] }, "nothing is saved until something changes");
+  const own = { id: "c_abc123", name: "Payments", hint: "", keywords: ["razorpay", "payout"], answer: "Payouts reach your bank in 2 days.", enabled: true, inMenu: false, builtIn: false };
+  const edited = vendorAutoReplyFrom({ welcome: "Vanakkam from Tany!", automations: [own, { id: "pricing", answer: "See https://tany.in/pricing" }, { id: "rise", enabled: false }] });
+  const askWith = text => vendorReply({ type: "text", text }, edited);
+  assert.equal(askWith("when is my razorpay payout").body, own.answer);
+  assert.equal(askWith("price?").body, "See https://tany.in/pricing");
+  assert.doesNotMatch(askWith("tany rise for women").body, /50% off/, "a switched-off answer is not sent");
+  assert.equal(askWith("hi").body, "Vanakkam from Tany!");
+  assert.match(vendorReply({ type: "text", text: "razorpay" }).body, /don't have an answer|Tany/, "the defaults are untouched");
+  const roundTrip = vendorAutoReplyFrom(storedFrom(edited));
+  assert.deepEqual(roundTrip, edited, "saving keeps exactly what was edited");
+  assert.ok(!vendorAutoReplyFrom({ automations: [{ id: "c_bad!", builtIn: false, name: "x", answer: "y", keywords: ["z"] }] }).automations.some(a => a.id === "c_bad!"), "malformed ids are ignored");
+  assert.match(automationIssues({ ...own, keywords: ["price"], inMenu: false }, [{ ...own, id: "c_other1", keywords: ["price"] }])[0], /already a keyword/);
+  assert.match(automationIssues({ ...own, inMenu: true }, defaultVendorAutomations()).join(" "), /holds 10 rows/, "the menu never passes WhatsApp's ten rows");
+
   // Through the webhook: one answer, no shop flow, no customer record, no subscription needed.
   h.seed("businesses/tany-platform", { name: "Tany", vertical: "platform", whatsappPhoneNumberId: "TEST_PHONE_NUMBER_ID", active: true });
   const { POST } = h.load("app/api/whatsapp/webhook/route.ts");
@@ -64,6 +81,9 @@ async function main() {
     assert.equal(await post("wamid.retry", { text: { body: "hi" } }), 500);
     assert.equal(await post("wamid.retry", { text: { body: "hi" } }), 200);
     assert.equal(h.sends.length, 3, "a failed answer is sent when Meta retries");
+    h.seed("businesses/tany-platform", { name: "Tany", vertical: "platform", whatsappPhoneNumberId: "TEST_PHONE_NUMBER_ID", active: true, settings: { vendorAutoReply: { automations: [{ id: "c_pay001", builtIn: false, name: "Payments", keywords: ["payout"], answer: "Saved by Super Admin.", enabled: true }] } } });
+    assert.equal(await post("wamid.payout", { text: { body: "when is my payout" } }), 200);
+    assert.equal(h.sends.at(-1).reply.body, "Saved by Super Admin.", "Super Admin's saved answer is what vendors get");
   } finally { console.info = info; console.error = error; }
   const stored = [...h.documents.entries()];
   assert.ok(stored.some(([key]) => key.startsWith("messages/")));
