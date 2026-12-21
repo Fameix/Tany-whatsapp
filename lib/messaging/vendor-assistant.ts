@@ -72,39 +72,148 @@ const extras: { match: RegExp[]; answer: string }[] = [
   { match: [/\b(?:my|an?|the) (?:order|booking|parcel|delivery)\b/, /\bwhere is my\b/], answer: "If you bought something from a business that uses Tany, please contact that business. Its details are on its own page.\n\nIf you run a business on Tany, your orders are in your dashboard." },
 ];
 
-const topicId = (topic: VendorTopic) => `tany_topic_${topic}`;
+const topicId = (id: string) => `tany_topic_${id}`;
 const menuId = "tany_topics";
 
-export function vendorMenu(intro = "Hello! This is Tany. What would you like to know?"): MessagingReply {
-  return listReply({
-    body: intro, buttonText: "See topics",
-    sections: [{ title: "Tany", rows: (Object.keys(topics) as VendorTopic[]).map(id => ({ id: topicId(id), title: topics[id].title, description: topics[id].hint })) }],
-  });
+// ---------- editable by Super Admin (/admin/tany-sender/auto-reply) ----------
+// Every answer above is an automation: Super Admin can change its wording, its menu title, add keywords, switch it off,
+// or add new ones. What is saved is kept in the Tany sender's settings (`vendorAutoReply`) and laid over these defaults,
+// so a fact fixed in this file still reaches every answer that was not changed.
+
+export const DEFAULT_WELCOME = "Hello! This is Tany. What would you like to know?";
+export const DEFAULT_FALLBACK = `I don't have an answer for that yet. Choose a topic below, or ask our team.\n\n${contact}`;
+export const LIMITS = { name: 24, hint: 72, answer: 1000, keyword: 40, keywords: 15, automations: 40, menu: 10, welcome: 600 } as const;
+
+export type VendorAutomation = {
+  id: string;
+  /** Its title in the list and in WhatsApp's menu (24 characters at most). */
+  name: string;
+  hint: string;
+  /** Extra words or phrases, lowercase. Built-in automations also keep their own patterns. */
+  keywords: string[];
+  answer: string;
+  enabled: boolean;
+  inMenu: boolean;
+  builtIn: boolean;
+};
+export type VendorAutoReply = { welcome: string; fallback: string; automations: VendorAutomation[] };
+/** What is saved: only the changes, laid over the defaults. */
+export type StoredVendorAutoReply = { welcome?: string; fallback?: string; automations?: Partial<VendorAutomation>[] };
+
+const extraIds = ["refunds", "staff", "marketplaces", "install", "privacy", "coming_soon", "buyers"] as const;
+const extraNames = ["Refunds and cancelling", "Staff accounts", "Swiggy and marketplaces", "Installing an app", "Privacy and your data", "Products coming soon", "A buyer's order"];
+/** Built-in patterns, by automation id. Not editable: they hold the careful matching for each topic. */
+const patterns: Record<string, RegExp[]> = {
+  ...Object.fromEntries((Object.keys(topics) as VendorTopic[]).map(id => [id, topics[id].match])),
+  ...Object.fromEntries(extras.map((extra, i) => [extraIds[i], extra.match])),
+};
+/** When two automations match equally, the earlier one wins. The shop-like extras beat a topic, as before. */
+const builtInOrder = [...extraIds, "code", "pricing", "rise", "start", "about", "eats", "retail", "motos", "cabs", "team"];
+
+export function defaultVendorAutomations(): VendorAutomation[] {
+  return [
+    ...(Object.keys(topics) as VendorTopic[]).map(id => ({ id, name: topics[id].title, hint: topics[id].hint, keywords: [], answer: topics[id].answer, enabled: true, inMenu: true, builtIn: true })),
+    ...extras.map((extra, i) => ({ id: extraIds[i], name: extraNames[i], hint: "", keywords: [], answer: extra.answer, enabled: true, inMenu: false, builtIn: true })),
+  ];
 }
 
-const withNext = (answer: string, team = true): MessagingReply => buttonReply({
-  body: answer,
-  buttons: [{ id: menuId, title: "More topics" }, ...(team ? [{ id: topicId("team"), title: "Talk to our team" }] : [])],
-});
+const str = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+export const normaliseKeyword = (value: string) => value.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, LIMITS.keyword);
 
-const matches = (patterns: RegExp[], text: string) => patterns.filter(pattern => pattern.test(text)).length;
-/** When two topics match equally, the earlier one wins: "price for a restaurant" is about price. */
-const order: VendorTopic[] = ["code", "pricing", "rise", "start", "about", "eats", "retail", "motos", "cabs", "team"];
+/** The saved changes laid over the defaults. Anything malformed in storage is ignored, never sent. */
+export function vendorAutoReplyFrom(stored: unknown): VendorAutoReply {
+  const saved = (stored && typeof stored === "object" ? stored : {}) as StoredVendorAutoReply;
+  const changes = Array.isArray(saved.automations) ? saved.automations.filter(a => a && typeof a.id === "string") : [];
+  const clean = (base: VendorAutomation, change: Partial<VendorAutomation>): VendorAutomation => ({
+    ...base,
+    name: str(change.name, LIMITS.name).trim() || base.name,
+    hint: change.hint === undefined ? base.hint : str(change.hint, LIMITS.hint),
+    keywords: Array.isArray(change.keywords) ? [...new Set(change.keywords.map(k => normaliseKeyword(String(k))).filter(Boolean))].slice(0, LIMITS.keywords) : base.keywords,
+    answer: str(change.answer, LIMITS.answer).trim() || base.answer,
+    enabled: typeof change.enabled === "boolean" ? change.enabled : base.enabled,
+    inMenu: typeof change.inMenu === "boolean" ? change.inMenu : base.inMenu,
+  });
+  const builtIns = defaultVendorAutomations().map(base => clean(base, changes.find(c => c.id === base.id) ?? {}));
+  const custom = changes
+    .filter(c => c.builtIn === false && /^c_[a-z0-9]{6,20}$/.test(String(c.id)))
+    .map(c => clean({ id: String(c.id), name: "", hint: "", keywords: [], answer: "", enabled: false, inMenu: false, builtIn: false }, c))
+    .filter(a => a.name && a.answer && a.keywords.length)
+    .slice(0, LIMITS.automations);
+  return { welcome: str(saved.welcome, LIMITS.welcome).trim() || DEFAULT_WELCOME, fallback: str(saved.fallback, LIMITS.answer).trim() || DEFAULT_FALLBACK, automations: [...custom, ...builtIns] };
+}
+
+/** What to save: only what differs from the defaults, so later fixes to a default still arrive. */
+export function storedFrom(config: VendorAutoReply): StoredVendorAutoReply {
+  const defaults = new Map(defaultVendorAutomations().map(a => [a.id, a]));
+  const automations: Partial<VendorAutomation>[] = [];
+  for (const a of config.automations) {
+    const base = defaults.get(a.id);
+    if (!base) { automations.push({ ...a, builtIn: false }); continue; }
+    const change: Partial<VendorAutomation> = { id: a.id };
+    for (const key of ["name", "hint", "answer", "enabled", "inMenu"] as const) if (a[key] !== base[key]) (change as Record<string, unknown>)[key] = a[key];
+    if (a.keywords.length) change.keywords = a.keywords;
+    if (Object.keys(change).length > 1) automations.push(change);
+  }
+  return {
+    ...(config.welcome.trim() && config.welcome.trim() !== DEFAULT_WELCOME ? { welcome: config.welcome.trim() } : {}),
+    ...(config.fallback.trim() && config.fallback.trim() !== DEFAULT_FALLBACK ? { fallback: config.fallback.trim() } : {}),
+    automations,
+  };
+}
+
+/** Problems that stop an automation from being published. Empty when it is fine. */
+export function automationIssues(automation: VendorAutomation, all: VendorAutomation[]): string[] {
+  const issues: string[] = [];
+  if (!automation.name.trim()) issues.push("Give the automation a name.");
+  if (automation.name.length > LIMITS.name) issues.push(`Keep the name under ${LIMITS.name} characters: it is the menu title in WhatsApp.`);
+  if (!automation.answer.trim()) issues.push("Write the answer.");
+  if (automation.answer.length > LIMITS.answer) issues.push(`Keep the answer under ${LIMITS.answer} characters.`);
+  if (!automation.builtIn && !automation.keywords.length) issues.push("Add at least one keyword.");
+  if (automation.keywords.length > LIMITS.keywords) issues.push(`Use at most ${LIMITS.keywords} keywords.`);
+  for (const keyword of automation.keywords) {
+    const other = all.find(a => a.id !== automation.id && a.keywords.includes(keyword));
+    if (other) issues.push(`"${keyword}" is already a keyword of ${other.name}.`);
+  }
+  if (automation.enabled && automation.inMenu && all.filter(a => a.id !== automation.id && a.enabled && a.inMenu).length >= LIMITS.menu)
+    issues.push(`WhatsApp's menu holds ${LIMITS.menu} rows. Take another automation out of the menu first.`);
+  return issues;
+}
+
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const keywordPattern = (keyword: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escape(keyword)}(?:$|[^\\p{L}\\p{N}])`, "u");
+const score = (automation: VendorAutomation, text: string) =>
+  (patterns[automation.id] ?? []).filter(pattern => pattern.test(text)).length + automation.keywords.filter(k => keywordPattern(k).test(text)).length;
+
+export function vendorMenu(intro = DEFAULT_WELCOME, config: VendorAutoReply = vendorAutoReplyFrom(null)): MessagingReply {
+  const rows = config.automations.filter(a => a.enabled && a.inMenu).slice(0, LIMITS.menu).map(a => ({ id: topicId(a.id), title: a.name.slice(0, LIMITS.name), ...(a.hint ? { description: a.hint } : {}) }));
+  if (!rows.length) return { type: "text", body: intro };
+  return listReply({ body: intro, buttonText: "See topics", sections: [{ title: "Tany", rows }] });
+}
+
+const withNext = (answer: string, config: VendorAutoReply, team: boolean): MessagingReply => {
+  const teamOn = team && config.automations.some(a => a.id === "team" && a.enabled);
+  return buttonReply({ body: answer, buttons: [{ id: menuId, title: "More topics" }, ...(teamOn ? [{ id: topicId("team"), title: "Talk to our team" }] : [])] });
+};
 
 /** The reply for one message. Pure: no data is read, so it can never reveal an account or a customer. */
-export function vendorReply(input: Pick<IncomingMessageInput, "type" | "text" | "selectionId">): MessagingReply {
-  const chosen = (Object.keys(topics) as VendorTopic[]).find(id => topicId(id) === input.selectionId);
-  if (chosen) return withNext(topics[chosen].answer, chosen !== "team");
-  if (input.selectionId) return vendorMenu();
-  if (input.type !== "text") return vendorMenu("I can only read text messages here. Choose a topic, or type your question.");
+export function vendorReply(input: Pick<IncomingMessageInput, "type" | "text" | "selectionId">, config: VendorAutoReply = vendorAutoReplyFrom(null)): MessagingReply {
+  const active = config.automations.filter(a => a.enabled);
+  const chosen = active.find(a => topicId(a.id) === input.selectionId);
+  if (chosen) return withNext(chosen.answer, config, chosen.id !== "team");
+  if (input.selectionId) return vendorMenu(config.welcome, config);
+  if (input.type !== "text") return vendorMenu("I can only read text messages here. Choose a topic, or type your question.", config);
 
   const text = input.text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim().slice(0, 1000);
-  if (!text || /^(?:hi+|hello|hey|hai|vanakkam|namaste|start|menu|help|thanks?|thank you|ok(?:ay)?)\b[\s!.]*(?:tany|team|sir|madam)?[\s!.]*$/.test(text)) return vendorMenu();
-  if (/^\d{4,8}$/.test(text)) return withNext("Please don't send your code here. Enter it only on Tany's sign-in page, and never share it with anyone.");
+  if (!text || /^(?:hi+|hello|hey|hai|vanakkam|namaste|start|menu|help|thanks?|thank you|ok(?:ay)?)\b[\s!.]*(?:tany|team|sir|madam)?[\s!.]*$/.test(text)) return vendorMenu(config.welcome, config);
+  if (/^\d{4,8}$/.test(text)) return withNext("Please don't send your code here. Enter it only on Tany's sign-in page, and never share it with anyone.", config, true);
 
-  const extra = extras.map(item => ({ item, score: matches(item.match, text) })).sort((a, b) => b.score - a.score)[0];
-  const topic = order.map(id => ({ id, score: matches(topics[id].match, text) })).sort((a, b) => b.score - a.score)[0];
-  if (extra.score && extra.score >= topic.score) return withNext(extra.item.answer);
-  if (topic.score) return withNext(topics[topic.id].answer, topic.id !== "team");
-  return vendorMenu(`I don't have an answer for that yet. Choose a topic below, or ask our team.\n\n${contact}`);
+  // The shop's own automations first, then the built-in ones in their order; the highest score wins, the earlier on a tie.
+  const ranked = [...active.filter(a => !a.builtIn), ...builtInOrder.map(id => active.find(a => a.id === id)).filter((a): a is VendorAutomation => !!a)];
+  let best: { automation: VendorAutomation; score: number } | null = null;
+  for (const automation of ranked) {
+    const value = score(automation, text);
+    if (value && (!best || value > best.score)) best = { automation, score: value };
+  }
+  if (best) return withNext(best.automation.answer, config, best.automation.id !== "team");
+  return vendorMenu(config.fallback, config);
 }

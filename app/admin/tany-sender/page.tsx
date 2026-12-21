@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection as requestConnection } from "next/server";
 import { PageHeader } from "@/app/admin/components/control-center/ui";
@@ -5,6 +6,7 @@ import { LoadingPanel } from "@/app/admin/components/shared";
 import { SuperAdminSignInRequired } from "@/app/admin/components/super-admin-sign-in-required";
 import { WhatsAppAccountActions } from "@/app/dashboard/messaging/_components/whatsapp-account-actions";
 import { WhatsAppConnection } from "@/app/dashboard/messaging/_components/whatsapp-connection";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { isSuperAdmin } from "@/lib/admin/super-admin-session";
 import { loadTanySender } from "@/lib/admin/tany-sender";
@@ -42,6 +44,13 @@ async function TanySender() {
                 <div><dt className="text-muted-foreground">Last 7 days</dt><dd>{codes.last7Days ? `${codes.last7Days.sent + codes.last7Days.delivered + codes.last7Days.read} sent, ${codes.last7Days.failed} failed` : "Not available"}</dd></div>
               </dl>
               : <><p className="text-sm text-muted-foreground">Codes can&apos;t be sent yet: the approved sign-in template isn&apos;t linked to this number.</p><LinkTemplateButton /></>}
+          </CardContent></Card>
+          <Card><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-medium">Auto-reply</h2>
+              <p className="text-sm text-muted-foreground">The answers vendors get when they write to this number.</p>
+            </div>
+            <Button asChild variant="outline"><Link href="/admin/tany-sender/auto-reply">Manage automations</Link></Button>
           </CardContent></Card>
         </>}
     </div>

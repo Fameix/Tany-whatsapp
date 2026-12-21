@@ -14,7 +14,7 @@ const safePhoneMappingDiagnostic = (phoneNumberId: string) => ({
 });
 
 /** Tany's own sender (lib/messaging/platform-business). It is not a shop, so it is never a `Business`. */
-export type PlatformSender = Omit<Business, "vertical"> & { vertical: typeof platformBusiness.vertical };
+export type PlatformSender = Omit<Business, "vertical"> & { vertical: typeof platformBusiness.vertical; settings?: Record<string, unknown> };
 export const isPlatformSender = (business: Business | PlatformSender): business is PlatformSender => isPlatformBusiness(business);
 
 /** A shop only: Tany's own sender is refused here like any other non-product. */
@@ -47,7 +47,8 @@ export async function findWhatsAppRecipient(
   if (!data) return null;
 
   if (isPlatformBusiness(data))
-    return { id: data.id, name: data.name, vertical: platformBusiness.vertical, whatsappPhoneNumberId: data.whatsappPhoneNumberId, active: data.active };
+    // Its settings carry Super Admin's auto-reply wording (lib/messaging/vendor-assistant.ts).
+    return { id: data.id, name: data.name, vertical: platformBusiness.vertical, whatsappPhoneNumberId: data.whatsappPhoneNumberId, active: data.active, settings: data.settings };
 
   if (!isActiveTanyVertical(data.vertical)) {
     throw new Error(`Tany vertical is not active for business ${data.id}`);
