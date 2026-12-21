@@ -104,10 +104,10 @@ Manager.
 
 | Where | Setting |
 |---|---|
-| WhatsApp service | `TANY_APP_URL`: the Tany app's https origin, e.g. `https://app.tany.in`. `MESSAGING_SERVICE_SECRET`: already set, the same value as in Tany |
-| Tany app | `MESSAGING_SERVICE_SECRET` (already set). `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and the subscription webhook (already set for the billing page) |
+| WhatsApp service | `TANY_APP_URL`: the Tany app's https origin, e.g. `https://app.tany.in`. `TANY_VENDOR_DESK_SECRET`: the desk's own key |
+| Tany app | `VENDOR_DESK_SECRET`: the same key. `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and the subscription webhook (already set for the billing page) |
 
-Without `TANY_APP_URL` the service skips the desk. Every vendor then gets the general answers, exactly as before.
+The key is not `MESSAGING_SERVICE_SECRET`, which has other uses on this service. Without `TANY_APP_URL` or the key, the service skips the desk. Every vendor then gets the general answers, exactly as before.
 
 ## 6. Tests
 

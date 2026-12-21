@@ -1,7 +1,7 @@
 /**
  * Asks the main Tany app who wrote to Tany's own number (the vendor desk, app/api/internal/vendor-desk in Tany). The request
- * is signed with the secret both sides share (MESSAGING_SERVICE_SECRET): a token that names the endpoint, lasts a minute and
- * carries a hash of the exact body. The sender's number travels in the body only and is never logged here.
+ * is signed with a key only the two share (TANY_VENDOR_DESK_SECRET here, VENDOR_DESK_SECRET in Tany), never with
+ * MESSAGING_SERVICE_SECRET: a token that names the endpoint, lasts a minute and carries a hash of the exact body. The sender's number travels in the body only and is never logged here.
  *
  * Any failure (not configured, slow, down) answers null, and the bot then replies as it would to anyone: an account answer
  * is a bonus, never a reason to leave a vendor without a reply.
@@ -46,9 +46,9 @@ export async function vendorDeskToken(secret: string, body: string, now = Date.n
   return `${payload}.${b64url(await crypto.subtle.sign("HMAC", key, enc.encode(payload)))}`;
 }
 
-/** The Tany app's origin (TANY_APP_URL, e.g. https://app.tany.in), or null when the desk is not configured. */
+/** The Tany app's origin (TANY_APP_URL, e.g. https://app.tany.in), or null when the desk is not configured (no URL or no key). */
 export function vendorDeskUrl(env: Record<string, string | undefined> = process.env): string | null {
-  const secret = env.MESSAGING_SERVICE_SECRET ?? "";
+  const secret = env.TANY_VENDOR_DESK_SECRET ?? "";
   if (!env.TANY_APP_URL || secret.length < 32) return null;
   try {
     const url = new URL(env.TANY_APP_URL);
@@ -69,7 +69,7 @@ async function ask<T>(request: Record<string, string>, fetcher: Fetch = fetch): 
   try {
     const response = await fetcher(url, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${await vendorDeskToken(process.env.MESSAGING_SERVICE_SECRET ?? "", body)}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${await vendorDeskToken(process.env.TANY_VENDOR_DESK_SECRET ?? "", body)}` },
       body,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
