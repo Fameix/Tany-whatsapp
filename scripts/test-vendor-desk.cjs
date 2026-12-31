@@ -23,7 +23,7 @@ async function main() {
   const { accountStep, payLinkReply, planLines, rupees, day, ACCOUNT_IDS } = h.load("lib/messaging/vendor-account-replies.ts");
   const { vendorAutoReplyFrom, vendorMenu } = h.load("lib/messaging/vendor-assistant.ts");
   const { normalizeReply } = h.load("lib/messaging/replies.ts");
-  const { vendorDeskToken, tanyAccount, tanyPayLink, vendorDeskUrl } = h.load("lib/messaging/tany-account.ts");
+  const { vendorDeskToken, tanyAccount, tanyPayLink, vendorDeskUrl, tanyPhoneVerify, looksLikeSignInCode } = h.load("lib/messaging/tany-account.ts");
   const config = vendorAutoReplyFrom(null);
   const text = (t, account) => accountStep({ type: "text", text: t }, account, config);
   const tap = (id, account) => accountStep({ type: "list", text: "", selectionId: id }, account, config);
@@ -164,6 +164,24 @@ async function main() {
     return Response.json({ data: { ok: true, url: "https://rzp.io/i/abc", plan: "Pro", cycle: "yearly", amount: 32989, firstChargeOn: null } });
   });
   assert.equal(paid.url, "https://rzp.io/i/abc");
+
+  // "Verify with WhatsApp": only code-shaped messages go to Tany, signed for phone-verify (never accepted by the desk).
+  assert.equal(looksLikeSignInCode("Verify my number for Anna Mess: K7QX-2M9P"), true);
+  assert.equal(looksLikeSignInCode("k7qx 2m9p"), true);
+  assert.equal(looksLikeSignInCode("Hi, my plan?"), false);
+  assert.equal(looksLikeSignInCode("order 12345678"), false);
+  let verifySeen;
+  const verified = await tanyPhoneVerify("919999999999", "Verify my number for Anna Mess: K7QX-2M9P", "Priya", async (url, init) => {
+    verifySeen = { url, init };
+    return Response.json({ data: { matched: true, reply: "Thanks, your number is verified." } });
+  });
+  assert.deepEqual(verified, { matched: true, reply: "Thanks, your number is verified." });
+  assert.equal(verifySeen.url, "https://app.tany.in/api/internal/phone-verify");
+  assert.equal(JSON.parse(verifySeen.init.body).name, "Priya");
+  const [vPayload] = verifySeen.init.headers.authorization.slice(7).split(".");
+  assert.equal(JSON.parse(Buffer.from(vPayload, "base64url").toString()).aud, "tany-phone-verify-v1");
+  assert.deepEqual(await tanyPhoneVerify("919999999999", "K7QX-2M9P", "Priya", async () => Response.json({ data: { matched: false } })), { matched: false });
+  assert.equal(await tanyPhoneVerify("919999999999", "K7QX-2M9P", "Priya", async () => new Response("no", { status: 401 })), null);
   if (saved.url === undefined) delete process.env.TANY_APP_URL; else process.env.TANY_APP_URL = saved.url;
   if (saved.secret === undefined) delete process.env.TANY_VENDOR_DESK_SECRET; else process.env.TANY_VENDOR_DESK_SECRET = saved.secret;
 

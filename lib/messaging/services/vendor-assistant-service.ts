@@ -1,7 +1,7 @@
 import { normalizeIncomingMessage, type IncomingWhatsAppMessage } from "@/lib/messaging/incoming";
 import { platformBusiness } from "@/lib/messaging/platform-business";
 import type { TanyVertical } from "@/lib/messaging/types";
-import { tanyAccount, tanyPayLink } from "@/lib/messaging/tany-account";
+import { looksLikeSignInCode, tanyAccount, tanyPayLink, tanyPhoneVerify } from "@/lib/messaging/tany-account";
 import { vendorAutoReplyFrom, vendorReply } from "@/lib/messaging/vendor-assistant";
 import { accountStep, payLinkReply } from "@/lib/messaging/vendor-account-replies";
 import { sendWhatsAppMessage } from "@/lib/messaging/whatsapp";
@@ -16,7 +16,7 @@ const withoutCodes = (text: string) => text.replace(/(?<!\d)\d{6}(?!\d)/g, "[cod
  * Answers a message sent to Tany's own number. Tany's vendor desk says who the sender is: a vendor's own account
  * questions are answered from live data, everything else by the editable auto-reply. No customer record is created.
  */
-export async function answerVendorMessage(business: { id: string; whatsappPhoneNumberId: string; settings?: Record<string, unknown> }, message: IncomingWhatsAppMessage, request?: Request) {
+export async function answerVendorMessage(business: { id: string; whatsappPhoneNumberId: string; settings?: Record<string, unknown> }, message: IncomingWhatsAppMessage, request?: Request, profileName?: unknown) {
   const { from, id: messageId, type } = message;
   if (!from || !messageId || !type) throw new Error("Incoming message is missing from, id or type");
   // A reaction or a WhatsApp system notice is not a question.
@@ -33,10 +33,13 @@ export async function answerVendorMessage(business: { id: string; whatsappPhoneN
     // A retried webhook whose reply was already sent asks nothing again: no second lookup, no second payment link.
     if (!(await hasStoredReply(messageId, business.id, request))) {
       const config = vendorAutoReplyFrom(business.settings?.vendorAutoReply);
-      const account = await tanyAccount(from);
-      const step = accountStep(input, account, config);
+      // A shop customer sending the code from a Tany sign-in page ("Verify with WhatsApp"): Tany answers it, nothing else does.
+      const verified = input.text && looksLikeSignInCode(input.text) ? await tanyPhoneVerify(from, input.text, typeof profileName === "string" ? profileName : "") : null;
+      const account = verified?.matched ? null : await tanyAccount(from);
+      const step = verified?.matched ? null : accountStep(input, account, config);
       const reply =
-        step?.kind === "pay" ? payLinkReply(await tanyPayLink(from, step.dealerId, step.plan, step.cycle), step.shopName, config)
+        verified?.matched ? { type: "text" as const, body: verified.reply }
+        : step?.kind === "pay" ? payLinkReply(await tanyPayLink(from, step.dealerId, step.plan, step.cycle), step.shopName, config)
         : step?.kind === "reply" ? step.reply
         : vendorReply(input, config);
       const sent = await sendWhatsAppMessage({ phoneNumberId: business.whatsappPhoneNumberId, to: from, reply });
