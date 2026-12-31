@@ -41,9 +41,12 @@ const enc = new TextEncoder();
 const b64url = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export async function vendorDeskToken(secret: string, body: string, now = Date.now()): Promise<string> {
+/** Signs "Verify with WhatsApp" codes passed to Tany (app/api/internal/phone-verify), so a desk token cannot be used there. */
+const VERIFY_AUDIENCE = "tany-phone-verify-v1";
+
+export async function vendorDeskToken(secret: string, body: string, now = Date.now(), audience = AUDIENCE): Promise<string> {
   const bodyHash = b64url(await crypto.subtle.digest("SHA-256", enc.encode(body)));
-  const payload = b64url(enc.encode(JSON.stringify({ aud: AUDIENCE, exp: Math.floor(now / 1000) + 60, body: bodyHash })));
+  const payload = b64url(enc.encode(JSON.stringify({ aud: audience, exp: Math.floor(now / 1000) + 60, body: bodyHash })));
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return `${payload}.${b64url(await crypto.subtle.sign("HMAC", key, enc.encode(payload)))}`;
 }
@@ -100,4 +103,39 @@ export async function tanyAccount(from: string, fetcher?: Fetch): Promise<TanyAc
 export async function tanyPayLink(from: string, dealerId: string, plan: string, cycle: string, fetcher?: Fetch): Promise<TanyPayLink | null> {
   const data = await ask<TanyPayLink>({ action: "pay", phone: from, dealerId, plan, cycle }, fetcher);
   return data && typeof data === "object" && typeof data.ok === "boolean" ? data : null;
+}
+
+/** Two groups of four letters and digits (no 0, O, 1, I, L): the code Tany's sign-in page asks the customer to send. */
+const SIGN_IN_CODE = /\b[A-HJ-NP-Z2-9]{4}[\s-]?[A-HJ-NP-Z2-9]{4}\b/;
+export const looksLikeSignInCode = (text: string) => SIGN_IN_CODE.test(text.toUpperCase());
+
+export type TanyVerify = { matched: false } | { matched: true; reply: string };
+
+/**
+ * "Verify with WhatsApp": a customer sent Tany's number the code from a shop's sign-in page. Tany records the sender's number for
+ * that sign-in (with their WhatsApp name, for a customer new to the shop) and says what to answer. Null when Tany could not be asked (the message is then handled as usual).
+ */
+export async function tanyPhoneVerify(from: string, text: string, name = "", fetcher: Fetch = fetch): Promise<TanyVerify | null> {
+  const desk = vendorDeskUrl();
+  if (!desk) return null;
+  const url = desk.replace(/\/api\/internal\/vendor-desk$/, "/api/internal/phone-verify");
+  const body = JSON.stringify({ from, text: text.slice(0, 2000), ...(name.trim() ? { name: name.trim().slice(0, 200) } : {}) });
+  try {
+    const response = await fetcher(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await vendorDeskToken(process.env.TANY_VENDOR_DESK_SECRET ?? "", body, Date.now(), VERIFY_AUDIENCE)}` },
+      body,
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (!response.ok) {
+      console.warn(`phone verify: HTTP ${response.status}`);
+      return null;
+    }
+    const data = ((await response.json()) as { data?: unknown }).data as TanyVerify | undefined;
+    if (!data || typeof data !== "object") return null;
+    return data.matched === true && typeof data.reply === "string" ? { matched: true, reply: data.reply.slice(0, 1000) } : { matched: false };
+  } catch (error) {
+    console.warn(`phone verify: ${error instanceof Error ? error.name : "failed"}`);
+    return null;
+  }
 }

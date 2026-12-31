@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
       businessId: safeWhatsAppDebugText(business.id),
       vertical: safeWhatsAppDebugText(business.vertical),
     });
-    if (isPlatformSender(business)) return NextResponse.json(await answerVendorMessage(business, message, request));
+    if (isPlatformSender(business)) return NextResponse.json(await answerVendorMessage(business, message, request, value?.contacts?.[0]?.profile?.name));
     const result = await debugCall(
       "processIncomingMessage",
       () =>
